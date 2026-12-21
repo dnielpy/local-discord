@@ -1,0 +1,11 @@
+services:
+  charla:
+    build: .
+    container_name: charla
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      CERT_SAN: "IP:192.168.20.188,IP:10.40.43.100,IP:127.0.0.1,DNS:localhost"
+    volumes:
+      - /mnt/localtube/charla:/data

@@ -1,0 +1,11 @@
+{
+  "name": "charla",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "@fontsource-variable/noto-sans": "^5.1.0"
+  }
+}
