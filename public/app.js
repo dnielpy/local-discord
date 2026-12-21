@@ -68,6 +68,10 @@ sounds.enabled = S.settings.sounds;
 
 const voice = new Voice({
   send: (m) => wsSend(m),
+  sendBinary: (buf) => {
+    if (ws && ws.readyState === 1 && ws.bufferedAmount < 256 * 1024) ws.send(buf);
+  },
+  getMembers: () => (S.voice[voice.room] || []).map((m) => m.userId).filter((id) => id !== S.me?.id),
   onChange: () => {
     renderSidebar();
     renderCallStage();
@@ -259,6 +263,7 @@ function wsSend(payload) {
 function connect() {
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     wsRetry = 0;
     S.connected = true;
@@ -267,6 +272,10 @@ function connect() {
     for (const m of queued) wsSend(m);
   };
   ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') {
+      if (e.data.byteLength > 4) voice.onRelayFrame(new DataView(e.data).getUint32(0), new Int16Array(e.data.slice(4)));
+      return;
+    }
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
     handleEvent(msg);

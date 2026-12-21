@@ -1,6 +1,104 @@
+const RELAY_RATE = 16000;
+const RELAY_FRAME = 320;
+
+const WORKLET_SOURCE = `
+class CharlaCapture extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ratio = sampleRate / ${RELAY_RATE};
+    this.acc = 0;
+    this.out = new Int16Array(${RELAY_FRAME});
+    this.n = 0;
+  }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.acc += 1;
+      if (this.acc >= this.ratio) {
+        this.acc -= this.ratio;
+        const v = Math.max(-1, Math.min(1, ch[i]));
+        this.out[this.n++] = v * 32767;
+        if (this.n === this.out.length) {
+          this.port.postMessage(this.out.slice(0));
+          this.n = 0;
+        }
+      }
+    }
+    return true;
+  }
+}
+class CharlaPlayer extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.queue = [];
+    this.chunk = null;
+    this.index = 0;
+    this.buffered = 0;
+    this.playing = false;
+    this.step = ${RELAY_RATE} / sampleRate;
+    this.t = 0;
+    this.a = 0;
+    this.b = 0;
+    this.port.onmessage = (e) => {
+      this.queue.push(e.data);
+      this.buffered += e.data.length;
+      if (this.buffered > ${RELAY_RATE} * 0.4) {
+        while (this.queue.length > 1 && this.buffered > ${RELAY_RATE} * 0.12) this.buffered -= this.queue.shift().length;
+      }
+    };
+  }
+  next() {
+    if (!this.chunk || this.index >= this.chunk.length) {
+      this.chunk = this.queue.shift() || null;
+      this.index = 0;
+      if (!this.chunk) return null;
+    }
+    this.buffered--;
+    return this.chunk[this.index++];
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    if (!this.playing) {
+      if (this.buffered < ${RELAY_RATE} * 0.06) {
+        out.fill(0);
+        return true;
+      }
+      this.playing = true;
+    }
+    for (let i = 0; i < out.length; i++) {
+      this.t += this.step;
+      while (this.t >= 1) {
+        this.t -= 1;
+        this.a = this.b;
+        const s = this.next();
+        if (s === null) {
+          this.playing = false;
+          this.b = 0;
+          break;
+        }
+        this.b = s;
+      }
+      out[i] = this.a + (this.b - this.a) * this.t;
+    }
+    return true;
+  }
+}
+registerProcessor('charla-capture', CharlaCapture);
+registerProcessor('charla-player', CharlaPlayer);
+`;
+
 export class Voice {
-  constructor({ send, onChange, onSpeaking, onError, getSettings }) {
+  constructor({ send, sendBinary, getMembers, onChange, onSpeaking, onError, getSettings }) {
     this.send = send;
+    this.sendBinary = sendBinary;
+    this.getMembers = getMembers;
+    this.players = new Map();
+    this.capture = null;
+    this.workletReady = null;
+    this.signalChain = Promise.resolve();
+    this.joinedAt = 0;
+    this.lastQuality = null;
     this.onChange = onChange;
     this.onSpeaking = onSpeaking;
     this.onError = onError;
@@ -64,9 +162,123 @@ export class Voice {
     this.applyMute();
     const ctx = this.ensureCtx();
     this.localAnalyser = this.makeAnalyser(ctx, this.localStream);
+    this.joinedAt = Date.now();
+    await this.setupCapture().catch((err) => console.warn('relay capture', err));
+    if (this.room !== room) return false;
     this.startMeter();
     this.send({ type: 'voice_join', room });
     return true;
+  }
+
+  loadWorklet() {
+    const ctx = this.ensureCtx();
+    if (!this.workletReady) {
+      const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'text/javascript' }));
+      this.workletReady = ctx.audioWorklet.addModule(url);
+    }
+    return this.workletReady;
+  }
+
+  async setupCapture() {
+    if (!this.localStream) return;
+    const ctx = this.ensureCtx();
+    await this.loadWorklet();
+    if (!this.localStream) return;
+    const source = ctx.createMediaStreamSource(this.localStream);
+    const node = new AudioWorkletNode(ctx, 'charla-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    const sinkGain = ctx.createGain();
+    sinkGain.gain.value = 0;
+    source.connect(node);
+    node.connect(sinkGain).connect(ctx.destination);
+    node.port.onmessage = (e) => this.onCaptured(e.data);
+    this.capture = { source, node, sinkGain };
+  }
+
+  teardownCapture() {
+    if (!this.capture) return;
+    this.capture.node.port.onmessage = null;
+    try {
+      this.capture.source.disconnect();
+      this.capture.node.disconnect();
+      this.capture.sinkGain.disconnect();
+    } catch {}
+    this.capture = null;
+  }
+
+  peerConnected(userId) {
+    const peer = this.peers.get(userId);
+    return !!peer && peer.state === 'connected';
+  }
+
+  relayNeeded() {
+    if (!this.room || this.status !== 'connected') return false;
+    const now = Date.now();
+    return this.getMembers().some((id) => {
+      if (this.peerConnected(id)) return false;
+      const peer = this.peers.get(id);
+      const since = peer ? peer.createdAt : this.joinedAt;
+      return now - since > 2500 || (peer && (peer.state === 'failed' || peer.state === 'disconnected'));
+    });
+  }
+
+  onCaptured(samples) {
+    if (!this.room || !this.relayNeeded()) return;
+    if (this.muted || this.deafened) samples.fill(0);
+    this.sendBinary(samples.buffer);
+  }
+
+  onRelayFrame(from, samples) {
+    if (!this.room || from === undefined || this.peerConnected(from)) return;
+    if (!this.getMembers().includes(from)) return;
+    let player = this.players.get(from);
+    if (!player) {
+      if (!this.workletReady) return;
+      player = this.createPlayer(from);
+      if (!player) return;
+    }
+    player.last = Date.now();
+    if (!player.node) {
+      player.pending.push(samples);
+      return;
+    }
+    const floats = new Float32Array(samples.length);
+    for (let i = 0; i < samples.length; i++) floats[i] = samples[i] / 32768;
+    player.node.port.postMessage(floats, [floats.buffer]);
+  }
+
+  createPlayer(userId) {
+    const ctx = this.ensureCtx();
+    const player = { node: null, gain: null, analyser: null, last: Date.now(), pending: [] };
+    this.players.set(userId, player);
+    this.workletReady.then(() => {
+      if (this.players.get(userId) !== player) return;
+      const node = new AudioWorkletNode(ctx, 'charla-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+      const gain = ctx.createGain();
+      gain.gain.value = this.deafened ? 0 : this.getSettings().outputVolume;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      node.connect(gain);
+      gain.connect(ctx.destination);
+      gain.connect(analyser);
+      player.node = node;
+      player.gain = gain;
+      player.analyser = { analyser, data: new Uint8Array(analyser.fftSize), source: gain };
+      const queued = player.pending;
+      player.pending = [];
+      for (const samples of queued) this.onRelayFrame(userId, samples);
+      this.onChange();
+    }).catch(() => {});
+    return player;
+  }
+
+  closePlayer(userId) {
+    const player = this.players.get(userId);
+    if (!player) return;
+    try {
+      player.node?.disconnect();
+      player.gain?.disconnect();
+    } catch {}
+    this.players.delete(userId);
   }
 
   makeAnalyser(ctx, stream) {
@@ -100,7 +312,16 @@ export class Voice {
       const threshold = this.getSettings().sensitivity;
       if (!this.muted && !this.deafened && this.level(this.localAnalyser) > threshold) next.add('me');
       for (const [userId, peer] of this.peers) {
-        if (!this.deafened && this.level(peer.analyser) > threshold) next.add(userId);
+        if (!this.deafened && peer.state === 'connected' && this.level(peer.analyser) > threshold) next.add(userId);
+      }
+      for (const [userId, player] of this.players) {
+        if (!this.deafened && !this.peerConnected(userId) && Date.now() - player.last < 600 && this.level(player.analyser) > threshold) next.add(userId);
+      }
+      for (const [userId, player] of this.players) if (this.peerConnected(userId) || Date.now() - player.last > 5000) this.closePlayer(userId);
+      const quality = this.connectionQuality();
+      if (quality !== this.lastQuality) {
+        this.lastQuality = quality;
+        this.onChange();
       }
       const changed = next.size !== this.speaking.size || [...next].some((x) => !this.speaking.has(x));
       if (changed) {
@@ -120,7 +341,7 @@ export class Voice {
   createPeer(userId, initiator) {
     this.closePeer(userId);
     const pc = new RTCPeerConnection({ iceServers: [] });
-    const peer = { pc, initiator, audio: null, analyser: null, pending: [], state: 'connecting' };
+    const peer = { pc, initiator, audio: null, analyser: null, pending: [], state: 'connecting', createdAt: Date.now() };
     this.peers.set(userId, peer);
     for (const track of this.localStream.getTracks()) pc.addTrack(track, this.localStream);
     pc.onicecandidate = (e) => {
@@ -171,7 +392,12 @@ export class Voice {
     } catch {}
   }
 
-  async onSignal(msg) {
+  onSignal(msg) {
+    this.signalChain = this.signalChain.then(() => this.handleSignal(msg)).catch((err) => console.warn('signal', err));
+    return this.signalChain;
+  }
+
+  async handleSignal(msg) {
     if (msg.room !== this.room || !this.localStream) return;
     const { from, data } = msg;
     let peer = this.peers.get(from);
@@ -199,6 +425,7 @@ export class Voice {
   onPeerLeft(msg) {
     if (msg.room !== this.room) return;
     this.closePeer(msg.userId);
+    this.closePlayer(msg.userId);
     this.onChange();
   }
 
@@ -223,6 +450,8 @@ export class Voice {
 
   cleanup() {
     for (const id of [...this.peers.keys()]) this.closePeer(id);
+    for (const id of [...this.players.keys()]) this.closePlayer(id);
+    this.teardownCapture();
     if (this.localStream) this.localStream.getTracks().forEach((t) => t.stop());
     if (this.localAnalyser) this.localAnalyser.source.disconnect();
     this.localStream = null;
@@ -238,6 +467,7 @@ export class Voice {
   applyMute() {
     if (this.localStream) for (const t of this.localStream.getAudioTracks()) t.enabled = !this.muted && !this.deafened;
     for (const peer of this.peers.values()) if (peer.audio) peer.audio.muted = this.deafened;
+    for (const player of this.players.values()) if (player.gain) player.gain.gain.value = this.deafened ? 0 : this.getSettings().outputVolume;
   }
 
   syncState() {
@@ -271,6 +501,7 @@ export class Voice {
 
   setOutputVolume(v) {
     for (const peer of this.peers.values()) if (peer.audio) peer.audio.volume = v;
+    for (const player of this.players.values()) if (player.gain && !this.deafened) player.gain.gain.value = v;
   }
 
   async switchInput() {
@@ -286,6 +517,8 @@ export class Voice {
       if (this.localAnalyser) this.localAnalyser.source.disconnect();
       this.localStream = stream;
       this.localAnalyser = this.makeAnalyser(this.ensureCtx(), stream);
+      this.teardownCapture();
+      await this.setupCapture().catch(() => {});
       this.applyMute();
     } catch (err) {
       this.onError('No se pudo cambiar el micrófono.');
@@ -293,12 +526,20 @@ export class Voice {
   }
 
   connectionQuality() {
-    const states = [...this.peers.values()].map((p) => p.state);
     if (this.status === 'connecting') return 'connecting';
-    if (states.some((s) => s === 'failed')) return 'bad';
-    if (states.some((s) => s === 'connecting' || s === 'new')) return 'connecting';
-    return 'good';
+    const now = Date.now();
+    const members = this.getMembers();
+    let waiting = false;
+    for (const id of members) {
+      if (this.peerConnected(id)) continue;
+      const player = this.players.get(id);
+      if (player && now - player.last < 2000) continue;
+      waiting = true;
+    }
+    if (!waiting) return 'good';
+    return now - this.joinedAt > 12000 ? 'bad' : 'connecting';
   }
+
 }
 
 export class Sounds {

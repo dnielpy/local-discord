@@ -427,6 +427,18 @@ function handleSocketMessage(ws, raw) {
   }
 }
 
+function relayAudio(ws, raw) {
+  const room = ws.voiceRoom;
+  const members = room && voiceRooms.get(room);
+  if (!members || members.get(ws.userId)?.ws !== ws || raw.length > 4096 || raw.length % 2) return;
+  const frame = Buffer.allocUnsafe(raw.length + 4);
+  frame.writeUInt32BE(ws.userId, 0);
+  raw.copy(frame, 4);
+  for (const [userId, st] of members) {
+    if (userId !== ws.userId && st.ws.readyState === 1 && st.ws.bufferedAmount < 512 * 1024) st.ws.send(frame, { binary: true });
+  }
+}
+
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws, userId) => {
@@ -446,7 +458,10 @@ wss.on('connection', (ws, userId) => {
   }));
   if (!wasOnline) broadcast({ type: 'presence', userId, online: true }, ws);
   ws.on('pong', () => { ws.isAlive = true; });
-  ws.on('message', (raw) => handleSocketMessage(ws, raw.toString()));
+  ws.on('message', (raw, isBinary) => {
+    if (isBinary) relayAudio(ws, raw);
+    else handleSocketMessage(ws, raw.toString());
+  });
   ws.on('close', () => {
     leaveVoice(ws);
     const set = clients.get(userId);
