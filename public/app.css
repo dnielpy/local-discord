@@ -239,7 +239,7 @@ textarea.input { height: auto; min-height: 80px; resize: none; line-height: 20px
 .avatar { position: relative; flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; }
 .avatar .img { width: 100%; height: 100%; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; font-weight: 600; user-select: none; }
 .avatar .img img { width: 100%; height: 100%; object-fit: cover; }
-.avatar .status { position: absolute; right: -2px; bottom: -2px; width: 40%; height: 40%; min-width: 10px; min-height: 10px; border-radius: 50%; background: var(--offline); box-shadow: 0 0 0 3px var(--ring, var(--bg-secondary)); }
+.avatar .status { position: absolute; right: -2px; bottom: -2px; width: 32%; height: 32%; min-width: 10px; min-height: 10px; max-width: 18px; max-height: 18px; border-radius: 50%; background: var(--offline); box-shadow: 0 0 0 3px var(--ring, var(--bg-secondary)); }
 .avatar .status::after { content: ''; position: absolute; inset: 25%; border-radius: 50%; background: var(--ring, var(--bg-secondary)); }
 .avatar .status.online { background: var(--green); }
 .avatar .status.online::after { display: none; }
