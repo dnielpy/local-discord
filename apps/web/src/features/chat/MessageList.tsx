@@ -35,6 +35,7 @@ export function MessageList({ conversationKey, view }: { conversationKey: string
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const fromBottom = useRef(0);
+  const listHeight = useRef(0);
   const [showJump, setShowJump] = useState(false);
 
   const remember = () => {
@@ -42,6 +43,7 @@ export function MessageList({ conversationKey, view }: { conversationKey: string
     if (!el) return;
     atBottom.current = distanceFromBottom(el) < 40;
     fromBottom.current = el.scrollHeight - el.scrollTop;
+    listHeight.current = el.clientHeight;
     setShowJump(!atBottom.current && distanceFromBottom(el) > 1200);
   };
 
@@ -67,12 +69,11 @@ export function MessageList({ conversationKey, view }: { conversationKey: string
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    let height = el.clientHeight;
     const observer = new ResizeObserver(() => {
-      const shrunkBy = height - el.clientHeight;
-      height = el.clientHeight;
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
-      else el.scrollTop += shrunkBy;
+      if (el.clientHeight === listHeight.current) return;
+      const hiddenBelow = fromBottom.current - listHeight.current;
+      el.scrollTop = atBottom.current ? el.scrollHeight : el.scrollHeight - el.clientHeight - hiddenBelow;
+      remember();
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -80,6 +81,7 @@ export function MessageList({ conversationKey, view }: { conversationKey: string
 
   const onScroll = () => {
     const el = scroller.current!;
+    if (el.clientHeight !== listHeight.current) return;
     if (el.scrollTop < 300) void loadOlder();
     remember();
     if (atBottom.current && isUnreadIn(getState(), conversationKey) && !document.hidden) markRead(conversationKey);
