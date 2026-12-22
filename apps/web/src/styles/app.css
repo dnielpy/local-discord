@@ -994,3 +994,6 @@ textarea.input { height: auto; min-height: 80px; resize: none; line-height: 20px
   .alert-actions { flex-direction: row; width: 100%; }
 }
 .admin-section + .stat-grid { margin-top: 32px; }
+.msg-seen { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--text-muted); opacity: 0.75; cursor: default; }
+.msg-seen-row { display: block; line-height: 16px; margin-top: 2px; }
+.msg-seen-row .msg-seen { margin-left: 0; }
