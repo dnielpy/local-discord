@@ -1,0 +1,9 @@
+{
+  "name": "@local-discord/mobile",
+  "private": true,
+  "scripts": {
+    "lint": "flutter analyze",
+    "test": "flutter test",
+    "build:apk": "flutter build apk --release --split-per-abi"
+  }
+}
