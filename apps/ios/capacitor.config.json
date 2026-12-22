@@ -14,6 +14,9 @@
   "plugins": {
     "LocalServer": {
       "certificateSha256": "173191e97205e56e81b766f925d5b64f4ded6431922236d2a4663cbdd258df43"
+    },
+    "Keyboard": {
+      "resize": "native"
     }
   }
 }
