@@ -22,3 +22,4 @@
 ## Mobile app (`apps/mobile`)
 
 - Flutter (Dart). Run `flutter analyze` and `flutter test` before committing.
+- Release APKs are universal (`flutter build apk --release`, no `--split-per-abi`) and signed with the release key from `android/key.properties`, which is never committed. Publish with `tool/publish_release.py`, never by hand, so the `charla-<version>+<build>.apk` name the in-app updater relies on is kept.

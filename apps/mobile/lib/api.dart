@@ -122,6 +122,32 @@ class Api {
 
   Future<http.Response> download(String path) => _send(() => _http.get(Uri.parse(resolve(path)), headers: authHeaders));
 
+  /// Streams a large file (such as an update APK) to disk, reporting progress; no overall timeout.
+  Future<void> downloadTo(String path, File file, void Function(int received, int total) onProgress) async {
+    final request = http.Request('GET', Uri.parse(resolve(path)))..headers.addAll(authHeaders);
+    final http.StreamedResponse response;
+    try {
+      response = await _http.send(request).timeout(const Duration(seconds: 30));
+    } on Exception {
+      throw ApiException('No se puede conectar con el servidor.');
+    }
+    if (response.statusCode >= 400) throw ApiException('Error ${response.statusCode}', response.statusCode);
+    final total = response.contentLength ?? 0;
+    final sink = file.openWrite();
+    var received = 0;
+    try {
+      await for (final chunk in response.stream.timeout(const Duration(seconds: 30))) {
+        sink.add(chunk);
+        received += chunk.length;
+        onProgress(received, total);
+      }
+    } on Exception {
+      throw ApiException('La descarga se interrumpió.');
+    } finally {
+      await sink.close();
+    }
+  }
+
   Future<http.Response> _send(Future<http.Response> Function() request) async {
     final http.Response response;
     try {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../calls/call_screen.dart';
 import '../models.dart';
+import '../updates/update_service.dart';
 import '../widgets/avatar.dart';
 import 'chat_screen.dart';
 
@@ -42,6 +43,8 @@ class HomeScreen extends StatelessWidget {
             },
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(me?.displayName ?? '')),
+              if (state.updates.installedVersion.isNotEmpty)
+                PopupMenuItem(enabled: false, child: Text('Versión ${state.updates.installedVersion}')),
               const PopupMenuItem(value: 'logout', child: Text('Cerrar sesión')),
             ],
           ),
@@ -51,6 +54,7 @@ class HomeScreen extends StatelessWidget {
         onRefresh: () async => state.resume(),
         child: ListView(
           children: [
+            _UpdateBanner(updates: state.updates),
             const _Section('Canales de texto'),
             for (final channel in state.textChannels)
               ListTile(
@@ -116,6 +120,61 @@ class _Section extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
       child: Text(title.toUpperCase(), style: Theme.of(context).textTheme.labelMedium),
+    );
+  }
+}
+
+/// Offers a newer build found in the release channel; Android then asks the user to confirm the install.
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner({required this.updates});
+
+  final UpdateService updates;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: updates,
+      builder: (context, _) {
+        final update = updates.available;
+        if (update == null) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        return Card(
+          margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          color: theme.colorScheme.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.system_update),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Nueva versión ${update.version} disponible',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: updates.downloading ? null : updates.install,
+                      child: Text(updates.downloading ? 'Descargando…' : 'Actualizar'),
+                    ),
+                  ],
+                ),
+                if (updates.downloading) ...[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: updates.progress),
+                ],
+                if (updates.error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(updates.error!, style: TextStyle(color: theme.colorScheme.error)),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

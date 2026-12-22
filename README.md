@@ -45,11 +45,35 @@ Requisitos: [Flutter](https://docs.flutter.dev/get-started/install) y el SDK de 
 ```bash
 cd apps/mobile
 flutter pub get
-flutter run                                   # en un móvil conectado por USB o un emulador
-flutter build apk --release --split-per-abi   # APKs en build/app/outputs/flutter-apk/
+flutter run                     # en un móvil conectado por USB o un emulador
+flutter build apk --release     # APK universal (todos los móviles) en build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Al abrir la app se indica la dirección del servidor (por defecto `https://10.40.43.100:8000`). La app acepta el certificado autofirmado solo para el servidor indicado. Incluye inicio de sesión y registro, canales de texto, grupos, mensajes directos en tiempo real y envío de fotos; las llamadas todavía no están en la app.
+Publica siempre el APK **universal**: el de `--split-per-abi` para `arm64` no instala en móviles con Android de 32 bits (p. ej. Redmi 9A).
+
+Al abrir la app se indica la dirección del servidor (por defecto `https://10.40.43.100:8000`). La app acepta el certificado autofirmado solo para el servidor indicado. Incluye inicio de sesión y registro, canales de texto y de voz, grupos, mensajes directos en tiempo real, envío de fotos y llamadas de voz y vídeo (conexión directa en la red local; el respaldo de audio por el servidor de la web aún no está en la app).
+
+#### Firma y actualizaciones
+
+Android solo instala una actualización si está firmada con **la misma clave** que la versión instalada. La clave de release (`charla-release.jks`) y sus contraseñas **no están en el repo**: quien publique necesita una copia y el archivo `apps/mobile/android/key.properties`:
+
+```properties
+storeFile=C:/Users/<tú>/keys/charla-release.jks
+storePassword=...
+keyPassword=...
+keyAlias=charla
+```
+
+Sin ese archivo la app se firma con la clave de depuración de tu equipo: vale para probar, pero ese APK no actualiza la app publicada. Si la clave se pierde, todos tendrán que desinstalar la app para instalar una firmada con una clave nueva: guarda una copia de seguridad.
+
+La app busca actualizaciones en el canal de publicación (`#/c/5`, `releaseChannel` en `lib/updates/update_service.dart`): al conectar y cada vez que llega un mensaje con un APK llamado `charla-<versión>+<build>.apk` con un build mayor que el instalado, muestra **Actualizar**, lo descarga y abre el instalador de Android (la primera vez pide permitir instalar apps desconocidas para Charla). Para publicar, desde la raíz del repo:
+
+```powershell
+$env:CHARLA_USER = "usuario"; $env:CHARLA_PASSWORD = "contraseña"
+uv run --project apps/api python apps/mobile/tool/publish_release.py "Novedades de esta versión"
+```
+
+El script sube el número de build en `pubspec.yaml`, compila el APK universal firmado, lo sube y lo publica en el canal. Después haz commit del cambio de versión.
 
 ### App para iPhone (Capacitor)
 

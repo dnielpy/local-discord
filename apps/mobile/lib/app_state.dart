@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'calls/call_engine.dart';
 import 'models.dart';
+import 'updates/update_service.dart';
 
 const defaultServer = 'https://10.40.43.100:8000';
 
@@ -41,6 +42,7 @@ class AppState extends ChangeNotifier {
   }
 
   late final CallEngine call;
+  late final UpdateService updates = UpdateService(() => api);
 
   /// Short messages for the user (call errors, declined calls…), shown as snack bars by the app shell.
   final StreamController<String> notices = StreamController.broadcast();
@@ -245,6 +247,7 @@ class AppState extends ChangeNotifier {
         for (final entry in conversations.entries) {
           if (entry.value.loaded) loadLatest(entry.key);
         }
+        updates.check();
       case 'presence':
         final id = event['userId'] as int;
         event['online'] == true ? online.add(id) : online.remove(id);
@@ -255,6 +258,7 @@ class AppState extends ChangeNotifier {
       case 'message':
         final message = Message.fromJson(event['message'] as Map<String, dynamic>);
         _upsert(message);
+        updates.consider(message);
       case 'message_update':
         _upsert(Message.fromJson(event['message'] as Map<String, dynamic>));
       case 'message_delete':
