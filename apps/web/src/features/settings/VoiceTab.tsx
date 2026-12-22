@@ -168,7 +168,7 @@ export function VoiceTab() {
   };
   return (
     <>
-      <h2>Voz y audio</h2>
+      <h2>Voz y vídeo</h2>
       {!window.isSecureContext && (
         <div className="form-error" style={{ marginBottom: 20 }}>
           Esta página no se abrió con https://, así que el navegador no deja usar el micrófono. Entra con la dirección https:// y acepta el

@@ -55,7 +55,7 @@ export function ProfileTab() {
   const previewUser = { ...me, displayName: draft.displayName || me.username, about: draft.about, bannerColor: draft.bannerColor, avatar: draft.avatar, customStatus: draft.customStatus };
   return (
     <>
-      <h2>Perfiles</h2>
+      <h2>Perfil</h2>
       <div className="profile-editor">
         <div className="form">
           <div className="field">

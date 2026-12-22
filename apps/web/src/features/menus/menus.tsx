@@ -21,7 +21,7 @@ function openMenu(items: MenuEntry[], anchor: Anchor, placement: Placement, onPi
   openPopout(<Menu items={items} onPick={onPick} />, anchor, placement);
 }
 
-export const openSettings = (tab?: string) => setState({ settingsTab: tab ?? 'account', layer: null });
+export const openSettings = (tab?: string) => setState({ settingsTab: tab ?? 'account', layer: null, navOpen: false });
 
 export function messageMenu(id: number | string, anchor: Anchor, placement: Placement) {
   const message = findMessage(id);
