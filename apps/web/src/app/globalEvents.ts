@@ -2,7 +2,7 @@ import { addUploads, closePanel, markRead } from '../controllers/chat';
 import { syncViewFromHash } from '../controllers/navigation';
 import { closeLayer, setNav } from '../controllers/ui';
 import { isAtBottom } from '../lib/scrollIntent';
-import { isMobile, onMediaChange } from '../lib/media';
+import { isMobile, isTouch, onMediaChange } from '../lib/media';
 import { socket } from '../services/socket';
 import { voice } from '../services/voice/VoiceEngine';
 import { getState, setState } from '../store/appStore';
@@ -13,11 +13,24 @@ import { openProfile } from '../features/profile/Profile';
 
 const inApp = () => getState().phase === 'app';
 
+const KEYBOARD_MIN_HEIGHT = 120;
+let fullHeight = 0;
+let fullHeightWidth = 0;
+
 function syncViewport() {
   const viewport = window.visualViewport;
-  const height = viewport ? viewport.height : window.innerHeight;
-  document.documentElement.style.setProperty('--app-height', `${Math.round(height)}px`);
-  if (viewport && window.scrollY) window.scrollTo(0, 0);
+  if (viewport && viewport.scale > 1.01) return;
+  const height = Math.round(viewport ? viewport.height : window.innerHeight);
+  if (window.innerWidth !== fullHeightWidth) {
+    fullHeightWidth = window.innerWidth;
+    fullHeight = 0;
+  }
+  fullHeight = Math.max(fullHeight, height);
+  if (window.scrollY || viewport?.offsetTop) window.scrollTo(0, 0);
+  const root = document.documentElement;
+  root.style.setProperty('--app-height', `${height}px`);
+  root.style.setProperty('--app-top', `${Math.round(viewport?.offsetTop ?? 0)}px`);
+  root.classList.toggle('keyboard-open', isTouch() && fullHeight - height > KEYBOARD_MIN_HEIGHT);
 }
 
 function onDocumentClick(e: MouseEvent) {
@@ -133,6 +146,7 @@ function markCurrentRead() {
 export function installGlobalEvents() {
   syncViewport();
   window.visualViewport?.addEventListener('resize', syncViewport);
+  window.visualViewport?.addEventListener('scroll', syncViewport);
   window.addEventListener('resize', syncViewport);
   window.addEventListener('orientationchange', () => setTimeout(syncViewport, 300));
   window.addEventListener('hashchange', () => inApp() && syncViewFromHash());

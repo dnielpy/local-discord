@@ -64,6 +64,20 @@ export function MessageList({ conversationKey, view }: { conversationKey: string
     return () => el.removeEventListener('load', onLoad, true);
   }, []);
 
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const shrunkBy = height - el.clientHeight;
+      height = el.clientHeight;
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      else el.scrollTop += shrunkBy;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const onScroll = () => {
     const el = scroller.current!;
     if (el.scrollTop < 300) void loadOlder();
