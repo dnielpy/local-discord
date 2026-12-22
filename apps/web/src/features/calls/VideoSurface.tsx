@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
+import { useVideoFit } from '../../hooks/useVideoFit';
 import { useVoice } from '../../hooks/useVoice';
 import { useApp } from '../../store/appStore';
 import { userIn } from '../../store/selectors';
 
 function StreamVideo({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
+  useVideoFit(ref);
   useEffect(() => {
     const video = ref.current!;
     if (video.srcObject !== stream) video.srcObject = stream;
@@ -18,6 +20,7 @@ function StreamVideo({ stream, mirror }: { stream: MediaStream; mirror?: boolean
 function RelayImage({ userId, initial }: { userId: number; initial: string }) {
   const voice = useVoice();
   const ref = useRef<HTMLImageElement>(null);
+  useVideoFit(ref);
   useEffect(() => voice.onRelayFrame(userId, (url) => {
     if (ref.current) ref.current.src = url;
   }), [voice, userId]);

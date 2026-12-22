@@ -1,13 +1,16 @@
-import type { MouseEvent } from 'react';
+import { useRef, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
 import { toggleFocusTile } from '../../controllers/calls';
+import { useTileLayout } from '../../hooks/useTileLayout';
 import { useVoice } from '../../hooks/useVoice';
 import { useApp } from '../../store/appStore';
 import { useSpeaking, userIn } from '../../store/selectors';
 import type { VoiceMember } from '../../types';
 import { openProfile } from '../profile/Profile';
 import { VideoSurface } from './VideoSurface';
+
+const AUDIO_TILE_MAX_WIDTH = 320;
 
 export function useHasVideo() {
   const voice = useVoice();
@@ -51,9 +54,19 @@ export function CallTiles({ members, waitingFor }: { members: VoiceMember[]; wai
   const hasVideo = useHasVideo();
   const focusTile = useApp((s) => s.focusTile);
   const focusOn = !!focusTile && members.some((m) => m.userId === focusTile && hasVideo(m));
-  const count = Math.min(members.length + (waitingFor ? 1 : 0), 9);
+  const anyVideo = members.some((m) => hasVideo(m));
+  const container = useRef<HTMLDivElement>(null);
+  const layout = useTileLayout(container, members.length + (waitingFor ? 1 : 0), focusOn, anyVideo ? Infinity : AUDIO_TILE_MAX_WIDTH);
+  const sizes = layout
+    ? ({
+        '--tile-width': `${layout.width}px`,
+        '--tile-height': `${layout.height}px`,
+        '--strip-width': `${layout.stripWidth}px`,
+        '--strip-height': `${layout.stripHeight}px`,
+      } as CSSProperties)
+    : undefined;
   return (
-    <div className={`call-tiles ${focusOn ? 'has-focus' : ''} count-${count}`}>
+    <div ref={container} className={`call-tiles ${focusOn ? 'has-focus' : ''}`} style={sizes}>
       {members.map((m) => (
         <CallTile key={m.userId} userId={m.userId} member={m} />
       ))}

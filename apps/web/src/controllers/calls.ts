@@ -41,6 +41,10 @@ export function dismissRing() {
   sounds.stopRing();
 }
 
+function dismissRingFor(room: string) {
+  if (getState().ring?.room === room) dismissRing();
+}
+
 export async function acceptRing(audioOnly: boolean) {
   const ring = getState().ring;
   if (!ring) return;
@@ -68,6 +72,7 @@ export async function startGroupCall(groupId: number, video = false) {
   const view = getState().view;
   if (view.kind !== 'group' || view.id !== groupId) navigate({ kind: 'group', id: groupId });
   const wasEmpty = !(getState().voiceRooms[room] ?? []).length;
+  dismissRingFor(room);
   if (!(await voice.join(room, { video }))) return;
   sounds.play('join');
   if (wasEmpty) socket.send({ type: 'ring', group: groupId, video });
@@ -76,6 +81,7 @@ export async function startGroupCall(groupId: number, video = false) {
 export async function startCall(userId: number, video = false) {
   const me = getState().me!;
   const room = dmKey(me.id, userId);
+  dismissRingFor(room);
   const view = getState().view;
   if (view.kind !== 'dm' || view.userId !== userId) navigate({ kind: 'dm', userId });
   if (!(await voice.join(room, { video }))) return;
