@@ -114,13 +114,19 @@ class _CallScreenState extends State<CallScreen> {
   Widget _remoteTile(VoiceMember member) {
     final user = state.userById(member.userId);
     final peer = call.peers[member.userId];
-    final showVideo = member.video && peer != null && peer.rendererReady && peer.renderer.srcObject != null;
+    final showVideo =
+        member.video && peer != null && peer.connected && peer.rendererReady && peer.renderer.srcObject != null;
+    // Without a direct connection, audio and camera frames arrive through the server relay.
+    final relayed = member.video && !showVideo ? call.relayedVideo(member.userId) : null;
+    final relaying = call.relayNeeded && !(peer?.connected ?? false);
     return _Tile(
       name: user.displayName,
       muted: member.muted,
-      connecting: peer != null && !peer.connected,
+      connecting: peer != null && !peer.connected && !relaying,
       child: showVideo
           ? RTCVideoView(peer.renderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+          : relayed != null
+          ? Image.memory(relayed, fit: BoxFit.cover, gaplessPlayback: true)
           : Center(
               child: Avatar(user: user, state: state, size: 88),
             ),

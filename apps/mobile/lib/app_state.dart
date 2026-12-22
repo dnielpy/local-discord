@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,7 +39,12 @@ class AppState extends ChangeNotifier {
   AppState(this._prefs) : server = _prefs.getString('server') ?? defaultServer {
     final token = _prefs.getString('token');
     if (token != null) api = Api(server, token: token);
-    call = CallEngine(sendEvent, onError: _notice);
+    call = CallEngine(
+      sendEvent,
+      onError: _notice,
+      sendBinary: sendBinary,
+      otherMembers: () => membersOf(call.room ?? '').map((m) => m.userId).where((id) => id != me?.id).toList(),
+    );
   }
 
   late final CallEngine call;
@@ -175,7 +181,11 @@ class AppState extends ChangeNotifier {
           _ping = Timer.periodic(const Duration(seconds: 25), (_) => sendEvent({'type': 'ping'}));
           socket.listen(
             (data) {
-              if (data is String) _onEvent(jsonDecode(data) as Map<String, dynamic>);
+              if (data is String) {
+                _onEvent(jsonDecode(data) as Map<String, dynamic>);
+              } else if (data is List<int>) {
+                call.onBinary(data is Uint8List ? data : Uint8List.fromList(data));
+              }
             },
             onDone: () => _onClosed(socket.closeCode),
             onError: (_) => _onClosed(null),
@@ -216,6 +226,8 @@ class AppState extends ChangeNotifier {
 
   void sendEvent(Map<String, dynamic> event) => _socket?.add(jsonEncode(event));
 
+  void sendBinary(Uint8List frame) => _socket?.add(frame);
+
   void _onEvent(Map<String, dynamic> event) {
     switch (event['type']) {
       case 'hello':
@@ -239,6 +251,7 @@ class AppState extends ChangeNotifier {
         online
           ..clear()
           ..addAll((event['online'] as List<dynamic>).cast<int>());
+        call.iceServers = (event['iceServers'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
         voiceRooms.clear();
         (event['voice'] as Map<String, dynamic>? ?? const {}).forEach((room, members) {
           voiceRooms[room] = _members(members as List<dynamic>);

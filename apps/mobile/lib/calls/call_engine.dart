@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'relay_media.dart';
 
 /// Someone in a voice room, as the server reports it in `voice_room` events.
 class VoiceMember {
@@ -26,12 +29,16 @@ class Peer {
   final RTCPeerConnection pc;
   final bool initiator;
   final List<RTCIceCandidate> pending = [];
+  final DateTime createdAt = DateTime.now();
   final RTCVideoRenderer renderer = RTCVideoRenderer();
   bool rendererReady = false;
   RTCRtpTransceiver? videoTx;
   RTCPeerConnectionState state = RTCPeerConnectionState.RTCPeerConnectionStateConnecting;
 
   bool get connected => state == RTCPeerConnectionState.RTCPeerConnectionStateConnected;
+  bool get broken =>
+      state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+      state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected;
 }
 
 enum CallStatus { idle, connecting, connected }
@@ -40,9 +47,25 @@ enum CallStatus { idle, connecting, connected }
 /// whoever joins sends the offers, every peer connection carries a sendrecv video transceiver from the start,
 /// and turning the camera on or off only swaps the outgoing track.
 class CallEngine extends ChangeNotifier {
-  CallEngine(this._send, {required this.onError});
+  CallEngine(
+    this._send, {
+    required this.onError,
+    required this.otherMembers,
+    required void Function(Uint8List) sendBinary,
+  }) : relay = RelayMedia(sendBinary);
 
   final void Function(Map<String, dynamic> event) _send;
+
+  /// Everyone else in the current room, as the server last reported it.
+  final List<int> Function() otherMembers;
+
+  /// Audio through the server for peers that cannot be reached directly (like the web client).
+  final RelayMedia relay;
+
+  /// STUN/TURN servers from the API's `hello`; empty means direct LAN connections only.
+  List<Map<String, dynamic>> iceServers = const [];
+  DateTime _joinedAt = DateTime.now();
+  Timer? _relayTimer;
   final void Function(String message) onError;
 
   String? room;
@@ -93,6 +116,9 @@ class CallEngine extends ChangeNotifier {
     _applyMute();
     speaker = video;
     await Helper.setSpeakerphoneOn(speaker).catchError((_) {});
+    _joinedAt = DateTime.now();
+    _relayTimer?.cancel();
+    _relayTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _updateRelay());
     _send({'type': 'voice_join', 'room': target});
     if (video) await setVideo(true);
     return true;
@@ -111,7 +137,7 @@ class CallEngine extends ChangeNotifier {
 
   Future<Peer> _createPeer(int userId, {required bool initiator}) async {
     await _closePeer(userId);
-    final pc = await createPeerConnection({'iceServers': [], 'sdpSemantics': 'unified-plan'});
+    final pc = await createPeerConnection({'iceServers': iceServers, 'sdpSemantics': 'unified-plan'});
     final peer = Peer(pc, initiator: initiator);
     peers[userId] = peer;
     final mic = _mic;
@@ -256,7 +282,54 @@ class CallEngine extends ChangeNotifier {
   Future<void> onPeerLeft(String leftRoom, int userId) async {
     if (leftRoom != room) return;
     await _closePeer(userId);
+    relay.forget(userId);
     notifyListeners();
+  }
+
+  // ---- Server relay fallback ----
+
+  bool peerConnected(int userId) => peers[userId]?.connected ?? false;
+
+  /// Same rule as the web: relay while someone has not connected directly within 2.5 s, or the link broke.
+  bool get relayNeeded {
+    if (room == null || status != CallStatus.connected) return false;
+    final now = DateTime.now();
+    return otherMembers().any((id) {
+      final peer = peers[id];
+      if (peer?.connected ?? false) return false;
+      final since = peer?.createdAt ?? _joinedAt;
+      return now.difference(since) > const Duration(milliseconds: 2500) || (peer?.broken ?? false);
+    });
+  }
+
+  void _updateRelay() {
+    if (relayNeeded) {
+      relay.startCapture();
+    } else {
+      relay.stopCapture();
+    }
+    // Relayed video frames expire when the sender stops; refresh the tiles.
+    if (relay.video.isNotEmpty) notifyListeners();
+  }
+
+  /// Binary WebSocket frames: media relayed by the server for peers without a direct connection.
+  void onBinary(Uint8List data) {
+    if (room == null) return;
+    final frame = parseRelayFrame(data);
+    if (frame == null || peerConnected(frame.from) || !otherMembers().contains(frame.from)) return;
+    if (frame.kind == relayAudioKind) {
+      relay.onAudio(frame.from, frame.payload);
+    } else if (frame.kind == relayVideoKind) {
+      relay.onVideo(frame.from, frame.payload);
+      notifyListeners();
+    }
+  }
+
+  /// The latest relayed camera frame of [userId], if it is recent enough to still be live.
+  Uint8List? relayedVideo(int userId) {
+    final entry = relay.video[userId];
+    if (entry == null || DateTime.now().difference(entry.at) > const Duration(seconds: 4)) return null;
+    return entry.jpeg;
   }
 
   Future<void> _closePeer(int userId) async {
@@ -341,6 +414,7 @@ class CallEngine extends ChangeNotifier {
 
   void toggleMute() {
     muted = !muted;
+    relay.muted = muted;
     _applyMute();
     syncState();
     notifyListeners();
@@ -364,6 +438,9 @@ class CallEngine extends ChangeNotifier {
 
   /// Drops every local resource; used on leave, on `voice_kicked` and when the socket goes away.
   Future<void> cleanup() async {
+    _relayTimer?.cancel();
+    _relayTimer = null;
+    await relay.stop();
     room = null;
     status = CallStatus.idle;
     for (final id in peers.keys.toList()) {
@@ -373,6 +450,7 @@ class CallEngine extends ChangeNotifier {
     await _stopStream(_mic);
     _mic = null;
     muted = false;
+    relay.muted = false;
     notifyListeners();
   }
 
