@@ -4,10 +4,11 @@ Chat para la red local: cuentas, usuarios en línea, canales de texto y de voz, 
 
 ## Estructura
 
-Monorepo de [Turborepo](https://turbo.build) con dos apps:
+Monorepo de [Turborepo](https://turbo.build) con tres apps:
 
 - `apps/api`: backend en FastAPI con PostgreSQL (SQLAlchemy async + Alembic). Capas: `api` (rutas y dependencias), `services` (casos de uso), `repositories` (acceso a datos), `models`, `schemas` y `realtime` (WebSocket, salas de voz y relay de audio y vídeo).
 - `apps/web`: frontend en React + TypeScript con Vite y Zustand. Organizado por funcionalidades en `src/features`, con la lógica en `src/controllers` y los servicios del navegador (WebSocket, motor de voz) en `src/services`.
+- `apps/mobile`: app para Android e iOS en Flutter (Dart). Usa la misma API y el mismo WebSocket que la web.
 
 ## Desarrollo
 
@@ -22,6 +23,32 @@ npm run dev
 La API escucha en `http://127.0.0.1:8001` (cambia `DATABASE_URL` si tu Postgres no está en `localhost:5432`) y la web en `http://localhost:5173`, que reenvía `/api`, `/uploads` y `/ws` a la API.
 
 Otros comandos: `npm run build`, `npm run lint`, `npm run typecheck` y `npm run test` (los tests de la API usan `TEST_DATABASE_URL`).
+
+### Entorno virtual de Python (venv)
+
+El backend vive en su propio entorno virtual, `apps/api/.venv`, para que sus dependencias no se mezclen con las del sistema. Lo crea y lo mantiene [uv](https://docs.astral.sh/uv/) a partir de `pyproject.toml` y `uv.lock`, con la versión de Python fijada en `.python-version` (3.12; uv la descarga si no la tienes). La carpeta `.venv` está en `.gitignore`: nunca se sube al repo.
+
+```powershell
+cd apps/api
+uv sync                       # crea .venv e instala las dependencias (repítelo tras cada git pull)
+uv run pytest                 # cualquier comando con "uv run" usa el venv sin activarlo
+.venv\Scripts\Activate.ps1    # opcional: activarlo en PowerShell (en Linux/macOS: source .venv/bin/activate)
+```
+
+Para añadir una dependencia usa `uv add <paquete>` (o `uv add --dev <paquete>` si solo es para desarrollo), no `pip install`: así se actualizan `pyproject.toml` y `uv.lock` y el resto del equipo obtiene lo mismo con `uv sync`. En VS Code, elige `apps/api/.venv` como intérprete de Python (*Python: Select Interpreter*).
+
+### App móvil (Flutter)
+
+Requisitos: [Flutter](https://docs.flutter.dev/get-started/install) y el SDK de Android (Android Studio).
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run                                   # en un móvil conectado por USB o un emulador
+flutter build apk --release --split-per-abi   # APKs en build/app/outputs/flutter-apk/
+```
+
+Al abrir la app se indica la dirección del servidor (por defecto `https://10.40.43.100:8000`). La app acepta el certificado autofirmado solo para el servidor indicado. Incluye inicio de sesión y registro, canales de texto, grupos, mensajes directos en tiempo real y envío de fotos; las llamadas todavía no están en la app.
 
 ## Producción
 

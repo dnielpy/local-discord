@@ -11,3 +11,14 @@
 - Keep the subject at 72 characters or fewer, with no trailing period.
 - One logical change per commit. If the subject needs "and" to list unrelated changes, split the commit.
 - Use an optional body, separated by a blank line, to explain *why* or list extra details.
+
+## Python backend (`apps/api`)
+
+- Always work inside the uv-managed venv at `apps/api/.venv`: run `uv sync` first if it is missing, and run tools with `uv run ...`.
+- Add dependencies with `uv add` / `uv add --dev`, never `pip install`, so `pyproject.toml` and `uv.lock` stay in sync.
+- Never commit `.venv/`.
+- Before committing, run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest`.
+
+## Mobile app (`apps/mobile`)
+
+- Flutter (Dart). Run `flutter analyze` and `flutter test` before committing.
