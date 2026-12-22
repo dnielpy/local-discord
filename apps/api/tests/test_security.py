@@ -1,4 +1,13 @@
-from app.core.security import hash_password, is_internal_ip, normalize_ip, verify_password
+import hashlib
+
+from app.core.security import (
+    hash_password,
+    hash_session_token,
+    is_internal_ip,
+    new_session_token,
+    normalize_ip,
+    verify_password,
+)
 
 
 def test_password_round_trip():
@@ -20,3 +29,11 @@ def test_internal_ips():
 
 def test_normalize_ipv4_mapped():
     assert normalize_ip("::ffff:10.0.0.5") == "10.0.0.5"
+
+
+def test_session_token_hash_is_sha256_hex():
+    token = new_session_token()
+    digest = hash_session_token(token)
+    assert digest == hashlib.sha256(token.encode()).hexdigest()
+    assert digest != token
+    assert len(digest) == 64

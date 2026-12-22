@@ -89,3 +89,23 @@ async def test_generic_upload_type_uses_file_name(client):
     assert by_name.json()["file"].endswith(".pdf")
     unknown = await client.post("/api/upload?name=run.exe", content=b"MZ", headers=generic, cookies=alice)
     assert unknown.status_code == 415
+
+
+async def test_sessions_store_only_token_hashes(client):
+    from sqlalchemy import select
+
+    from app.core.database import Database
+    from app.core.security import hash_session_token
+    from app.models import Session
+    from tests.conftest import TEST_DATABASE_URL
+
+    alice = await register(client, "alice")
+    token = alice["charla_session"]
+    database = Database(TEST_DATABASE_URL)
+    async with database.session() as session:
+        stored = (await session.execute(select(Session.token_hash))).scalars().all()
+    await database.engine.dispose()
+    assert stored == [hash_session_token(token)]
+    assert (await client.get("/api/me", cookies=alice)).status_code == 200
+    await client.post("/api/logout", cookies=alice)
+    assert (await client.get("/api/me", cookies=alice)).status_code == 401

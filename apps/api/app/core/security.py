@@ -43,6 +43,14 @@ def new_session_token() -> str:
     return secrets.token_hex(32)
 
 
+def hash_session_token(token: str) -> str:
+    """Only this digest is stored, so a leaked sessions table cannot be replayed as cookies.
+
+    The token already carries 256 random bits, so a fast unsalted hash is enough.
+    """
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 def normalize_ip(raw: str | None) -> str:
     value = (raw or "").strip()
     if value.startswith("::ffff:"):

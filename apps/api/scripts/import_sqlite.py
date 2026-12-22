@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
 from app.core.clock import from_millis
 from app.core.config import get_settings
+from app.core.security import hash_session_token
 from app.models import Ban, Channel, Group, GroupMember, Message, Reaction, Session, User
 
 REACTION_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
@@ -117,7 +118,11 @@ def _group_members(source: sqlite3.Connection) -> list[dict]:
 
 def _sessions(source: sqlite3.Connection) -> list[dict]:
     return [
-        {"token": row["token"], "user_id": row["user_id"], "created_at": from_millis(row["created_at"])}
+        {
+            "token_hash": hash_session_token(row["token"]),
+            "user_id": row["user_id"],
+            "created_at": from_millis(row["created_at"]),
+        }
         for row in _rows(source, "SELECT * FROM sessions")
     ]
 
