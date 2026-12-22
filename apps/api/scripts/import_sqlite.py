@@ -137,10 +137,9 @@ async def _ensure_empty(target: AsyncConnection, force: bool) -> None:
     existing = (await target.execute(select(func.count()).select_from(User))).scalar_one()
     if existing and not force:
         raise SystemExit("The target database already has users. Pass --force to replace its data.")
-    if existing:
-        await target.execute(
-            text("TRUNCATE reactions, messages, group_members, groups, sessions, bans, channels, users CASCADE")
-        )
+    await target.execute(
+        text("TRUNCATE reactions, messages, group_members, groups, sessions, bans, channels, users CASCADE")
+    )
 
 
 async def _reset_sequences(target: AsyncConnection) -> None:
