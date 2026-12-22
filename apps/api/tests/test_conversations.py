@@ -5,7 +5,11 @@ from app.domain.conversations import ConversationKey, ConversationKind
 
 @pytest.mark.parametrize(
     ("raw", "kind", "ids"),
-    [("c:3", ConversationKind.CHANNEL, (3,)), ("d:1:2", ConversationKind.DIRECT, (1, 2)), ("g:9", ConversationKind.GROUP, (9,))],
+    [
+        ("c:3", ConversationKind.CHANNEL, (3,)),
+        ("d:1:2", ConversationKind.DIRECT, (1, 2)),
+        ("g:9", ConversationKind.GROUP, (9,)),
+    ],
 )
 def test_parse_valid_keys(raw, kind, ids):
     key = ConversationKey.parse(raw)
