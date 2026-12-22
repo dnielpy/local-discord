@@ -1533,6 +1533,7 @@ function renderCallStage() {
   const title = inRoom ? (waiting ? 'Llamando…' : 'En llamada') : isGroup ? 'Hay una llamada en curso' : `${esc(user(other).displayName)} está en una llamada`;
   slot.innerHTML = `<div class="call-stage ${anyVideo ? 'video' : ''}" id="call-stage"><div class="call-top">${icon(anyVideo ? 'video' : 'phone', 22)}<span>${title}</span><span class="timer" data-timer="${room}">${callTimer(room)}</span></div>${tilesHTML(members, waiting)}${joinBtn}</div>`;
   applySpeaking();
+  attachVideos();
 }
 
 function renderVoiceView() {
@@ -1548,6 +1549,7 @@ function renderVoiceView() {
   }
   el.innerHTML = `${tilesHTML(members)}${inRoom ? controlsHTML() : `<div class="call-controls"><button class="btn success pill" data-act="join-voice" data-id="${c?.id}">${icon('phone', 18)} Unirse a la voz</button></div>`}`;
   applySpeaking();
+  attachVideos();
 }
 
 const videoEls = new Map();

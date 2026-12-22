@@ -540,7 +540,7 @@ function relayMedia(ws, raw) {
   if (kind === 1 && (raw.length > 4097 || (raw.length - 1) % 2)) return;
   if (kind === 2 && raw.length > 200 * 1024) return;
   if (kind !== 1 && kind !== 2) return;
-  const limit = kind === 1 ? 512 * 1024 : 256 * 1024;
+  const limit = kind === 1 ? 512 * 1024 : 1024 * 1024;
   const frame = Buffer.allocUnsafe(raw.length + 4);
   frame.writeUInt32BE(ws.userId, 0);
   raw.copy(frame, 4);

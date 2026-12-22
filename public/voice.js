@@ -2,8 +2,8 @@ const RELAY_RATE = 16000;
 const RELAY_FRAME = 320;
 const KIND_AUDIO = 1;
 const KIND_VIDEO = 2;
-const RELAY_VIDEO_WIDTH = 320;
-const RELAY_VIDEO_INTERVAL = 125;
+const RELAY_VIDEO_WIDTH = 640;
+const RELAY_VIDEO_INTERVAL = 80;
 
 const WORKLET_SOURCE = `
 class CharlaCapture extends AudioWorkletProcessor {
@@ -189,7 +189,7 @@ export class Voice {
   async getCamera() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Tu navegador no permite usar la cámara en esta página. Ábrela con https://.');
     const settings = this.getSettings();
-    const video = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } };
+    const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
     if (settings.videoDevice && this.facing === 'user') video.deviceId = { ideal: settings.videoDevice };
     else video.facingMode = this.facing;
     return navigator.mediaDevices.getUserMedia({ video, audio: false });
@@ -271,6 +271,18 @@ export class Voice {
     const track = this.camTrack;
     if (track && peer.videoTx.direction !== 'sendrecv') peer.videoTx.direction = 'sendrecv';
     peer.videoTx.sender.replaceTrack(track).catch(() => {});
+    this.tuneVideoSender(peer.videoTx.sender);
+  }
+
+  tuneVideoSender(sender) {
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      params.encodings[0].maxBitrate = 2500000;
+      params.encodings[0].maxFramerate = 30;
+      params.degradationPreference = 'maintain-resolution';
+      sender.setParameters(params).catch(() => {});
+    } catch {}
   }
 
   startVideoRelay() {
@@ -281,6 +293,8 @@ export class Voice {
     video.playsInline = true;
     video.autoplay = true;
     video.srcObject = this.camStream;
+    video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(video);
     video.play().catch(() => {});
     const canvas = document.createElement('canvas');
     const capture = { video, canvas, timer: 0, inFlight: false };
@@ -292,16 +306,17 @@ export class Voice {
     if (!this.videoCapture) return;
     clearInterval(this.videoCapture.timer);
     this.videoCapture.video.srcObject = null;
+    this.videoCapture.video.remove();
     this.videoCapture = null;
   }
 
   captureVideoFrame(capture) {
     if (capture.inFlight || !this.room || !this.videoOn) return;
     if (!this.getMembers().some((id) => !this.peerHasVideoPath(id))) return;
-    if (this.getBuffered() > 96 * 1024) return;
+    if (this.getBuffered() > 192 * 1024) return;
     const { video, canvas } = capture;
     if (video.readyState < 2 || !video.videoWidth) return;
-    const w = RELAY_VIDEO_WIDTH;
+    const w = Math.min(RELAY_VIDEO_WIDTH, video.videoWidth);
     const h = Math.round((video.videoHeight / video.videoWidth) * w) || 180;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -321,7 +336,7 @@ export class Voice {
       } finally {
         capture.inFlight = false;
       }
-    }, 'image/jpeg', 0.6);
+    }, 'image/jpeg', 0.72);
   }
 
   peerHasVideoPath(userId) {
@@ -552,6 +567,7 @@ export class Voice {
     if (initiator) {
       peer.videoTx = pc.addTransceiver('video', { direction: 'sendrecv' });
       if (this.camTrack) peer.videoTx.sender.replaceTrack(this.camTrack).catch(() => {});
+      this.tuneVideoSender(peer.videoTx.sender);
     }
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send({ type: 'rtc', to: userId, data: { candidate: e.candidate.toJSON() } });
@@ -634,6 +650,7 @@ export class Voice {
             tx.direction = 'sendrecv';
             peer.videoTx = tx;
             if (this.camTrack) await tx.sender.replaceTrack(this.camTrack).catch(() => {});
+            this.tuneVideoSender(tx.sender);
           }
         }
         const answer = await peer.pc.createAnswer();
