@@ -1,11 +1,47 @@
 services:
-  charla:
-    build: .
-    container_name: charla
+  db:
+    image: postgres:17-alpine
+    container_name: localdiscord-db
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: localdiscord
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdiscord}
+      POSTGRES_DB: localdiscord
+    volumes:
+      - ${DATA_PATH:-./data}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U localdiscord -d localdiscord"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./apps/api
+    container_name: localdiscord-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://localdiscord:${POSTGRES_PASSWORD:-localdiscord}@db:5432/localdiscord
+      DATA_DIR: /data
+      ADMIN_USERS: ${ADMIN_USERS:-admin}
+      TRUST_PROXY_HEADERS: "true"
+      COOKIE_SECURE: "true"
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: localdiscord-web
+    restart: unless-stopped
+    depends_on:
+      - api
     ports:
       - "8000:8000"
     environment:
-      CERT_SAN: "IP:192.168.20.188,IP:10.40.43.100,IP:127.0.0.1,DNS:localhost"
+      CERT_SAN: ${CERT_SAN:-IP:127.0.0.1,DNS:localhost}
     volumes:
-      - /mnt/localtube/charla:/data
+      - ${DATA_PATH:-./data}:/data
