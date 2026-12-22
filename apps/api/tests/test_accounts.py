@@ -54,3 +54,9 @@ async def test_unlock_request_ignores_unlocked_accounts(client):
     client.cookies.clear()
     await client.post("/api/unlock-request", json={"username": "bob", "message": "hola"})
     assert (await client.get("/api/admin/overview", cookies=admin)).json()["alerts"] == []
+
+
+async def test_video_channels_can_be_created(client):
+    admin = await register(client, "admin")
+    created = await client.post("/api/channels", json={"name": "Cine", "kind": "video"}, cookies=admin)
+    assert created.json()["channel"]["kind"] == "video"
