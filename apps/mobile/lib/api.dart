@@ -100,12 +100,7 @@ class Api {
       () => _http.post(
         url('/api/messages'),
         headers: {...authHeaders, 'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'channel': channel,
-          'content': content,
-          'attachment': ?attachment,
-          'nonce': ?nonce,
-        }),
+        body: jsonEncode({'channel': channel, 'content': content, 'attachment': ?attachment, 'nonce': ?nonce}),
       ),
     );
     return Message.fromJson(_json(response)['message'] as Map<String, dynamic>);

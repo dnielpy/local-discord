@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'app_state.dart';
+import 'calls/call_screen.dart';
+import 'calls/incoming_call_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 
@@ -26,16 +29,38 @@ class CharlaApp extends StatefulWidget {
 }
 
 class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
+  final _navigator = GlobalKey<NavigatorState>();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<String>? _notices;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.state.addListener(_onState);
+    _notices = widget.state.notices.stream.listen(
+      (message) => _messenger.currentState?.showSnackBar(SnackBar(content: Text(message))),
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.state.removeListener(_onState);
+    _notices?.cancel();
     super.dispose();
+  }
+
+  /// Shows the ringing screen over whatever is open when a call comes in.
+  void _onState() {
+    final ring = widget.state.ringing;
+    if (ring == null || IncomingCallScreen.visible) return;
+    _navigator.currentState?.push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => IncomingCallScreen(state: widget.state, ring: ring),
+      ),
+    );
   }
 
   @override
@@ -47,6 +72,8 @@ class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigator,
+      scaffoldMessengerKey: _messenger,
       title: 'Charla',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -54,6 +81,7 @@ class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
         scaffoldBackgroundColor: const Color(0xFF313338),
         useMaterial3: true,
       ),
+      builder: (context, child) => _ActiveCallBar(state: widget.state, navigator: _navigator, child: child!),
       home: ListenableBuilder(
         listenable: widget.state,
         builder: (context, _) {
@@ -81,6 +109,62 @@ class BannedScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A strip above every screen while a call is running and its screen is closed, to go back to it.
+class _ActiveCallBar extends StatelessWidget {
+  const _ActiveCallBar({required this.state, required this.navigator, required this.child});
+
+  final AppState state;
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([state, state.call]),
+      builder: (context, _) {
+        final room = state.call.room;
+        if (room == null || CallScreen.visible) return child;
+        return Column(
+          children: [
+            Material(
+              color: const Color(0xFF23A55A),
+              child: InkWell(
+                onTap: () {
+                  final nav = navigator.currentState;
+                  if (nav != null) CallScreen.open(nav.context, state);
+                },
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.call, color: Colors.white, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'En llamada · ${state.titleFor(room)}',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Text('Volver', style: TextStyle(color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+            ),
+          ],
+        );
+      },
     );
   }
 }

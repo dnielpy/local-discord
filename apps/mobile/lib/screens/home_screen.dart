@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../calls/call_screen.dart';
 import '../models.dart';
 import '../widgets/avatar.dart';
 import 'chat_screen.dart';
@@ -60,6 +61,8 @@ class HomeScreen extends StatelessWidget {
                     : Text(channel.topic, maxLines: 1, overflow: TextOverflow.ellipsis),
                 onTap: () => _open(context, channel.key),
               ),
+            if (state.voiceChannels.isNotEmpty) const _Section('Canales de voz'),
+            for (final channel in state.voiceChannels) _voiceChannel(context, channel),
             if (groups.isNotEmpty) const _Section('Grupos'),
             for (final group in groups)
               ListTile(
@@ -79,6 +82,26 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+extension on HomeScreen {
+  Widget _voiceChannel(BuildContext context, Channel channel) {
+    final room = 'v:${channel.id}';
+    final members = state.membersOf(room);
+    final inside = state.call.room == room;
+    return ListTile(
+      leading: Icon(Icons.volume_up, color: inside ? const Color(0xFF23A55A) : null),
+      title: Text(channel.name),
+      subtitle: members.isEmpty
+          ? null
+          : Text(members.map((m) => state.userById(m.userId).displayName).join(', '), maxLines: 1),
+      trailing: members.isEmpty ? null : Text('${members.length}'),
+      onTap: () async {
+        if (!inside && !await state.startCall(room)) return;
+        if (context.mounted) await CallScreen.open(context, state);
+      },
     );
   }
 }

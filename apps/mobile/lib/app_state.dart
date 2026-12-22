@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'calls/call_engine.dart';
 import 'models.dart';
 
 const defaultServer = 'https://10.40.43.100:8000';
@@ -19,12 +20,39 @@ class Conversation {
 
 enum ConnectionStatus { offline, connecting, online }
 
+/// A call ringing on this device.
+class IncomingCall {
+  IncomingCall({required this.from, required this.room, required this.video, this.group});
+
+  final int from;
+  final String room;
+  final bool video;
+  final int? group;
+}
+
+const ringTimeout = Duration(seconds: 30);
+
 /// Holds the session, the directory sent by the server and the open conversations.
 class AppState extends ChangeNotifier {
   AppState(this._prefs) : server = _prefs.getString('server') ?? defaultServer {
     final token = _prefs.getString('token');
     if (token != null) api = Api(server, token: token);
+    call = CallEngine(sendEvent, onError: _notice);
   }
+
+  late final CallEngine call;
+
+  /// Short messages for the user (call errors, declined calls…), shown as snack bars by the app shell.
+  final StreamController<String> notices = StreamController.broadcast();
+
+  /// Members of every voice room this user can see, keyed by room (`v:1`, `d:1:2`, `g:3`).
+  final Map<String, List<VoiceMember>> voiceRooms = {};
+  IncomingCall? ringing;
+  int? outgoingTo;
+  Timer? _ringTimer;
+  Timer? _outgoingTimer;
+
+  void _notice(String message) => notices.add(message);
 
   final SharedPreferences _prefs;
   String server;
@@ -46,6 +74,9 @@ class AppState extends ChangeNotifier {
   int _nonce = 0;
 
   bool get signedIn => api?.token != null;
+
+  List<Channel> get voiceChannels =>
+      channels.where((c) => c.kind == 'voice').toList()..sort((a, b) => a.position.compareTo(b.position));
 
   List<Channel> get textChannels =>
       channels.where((c) => c.isText).toList()..sort((a, b) => a.position.compareTo(b.position));
@@ -69,6 +100,8 @@ class AppState extends ChangeNotifier {
     switch (parts.first) {
       case 'c':
         return '# ${channels.where((c) => c.id == id).map((c) => c.name).firstOrNull ?? 'canal'}';
+      case 'v':
+        return channels.where((c) => c.id == id).map((c) => c.name).firstOrNull ?? 'Canal de voz';
       case 'g':
         return groups[id]?.name ?? 'Grupo';
       case 'd':
@@ -93,6 +126,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     final client = api;
+    _endCall();
     _disconnect();
     api = null;
     me = null;
@@ -101,6 +135,7 @@ class AppState extends ChangeNotifier {
     groups.clear();
     online.clear();
     conversations.clear();
+    voiceRooms.clear();
     await _prefs.remove('token');
     notifyListeners();
     await client?.logout();
@@ -135,7 +170,7 @@ class AppState extends ChangeNotifier {
           }
           _socket = socket;
           _attempt = 0;
-          _ping = Timer.periodic(const Duration(seconds: 25), (_) => _sendEvent({'type': 'ping'}));
+          _ping = Timer.periodic(const Duration(seconds: 25), (_) => sendEvent({'type': 'ping'}));
           socket.listen(
             (data) {
               if (data is String) _onEvent(jsonDecode(data) as Map<String, dynamic>);
@@ -151,6 +186,11 @@ class AppState extends ChangeNotifier {
   void _onClosed(int? code) {
     _socket = null;
     _ping?.cancel();
+    // The server drops voice membership with the socket, so a call cannot survive a reconnect.
+    if (call.active) {
+      call.cleanup();
+      _notice('Se perdió la conexión y la llamada terminó.');
+    }
     status = ConnectionStatus.offline;
     notifyListeners();
     if (code == 4001) {
@@ -172,7 +212,7 @@ class AppState extends ChangeNotifier {
     status = ConnectionStatus.offline;
   }
 
-  void _sendEvent(Map<String, dynamic> event) => _socket?.add(jsonEncode(event));
+  void sendEvent(Map<String, dynamic> event) => _socket?.add(jsonEncode(event));
 
   void _onEvent(Map<String, dynamic> event) {
     switch (event['type']) {
@@ -197,6 +237,10 @@ class AppState extends ChangeNotifier {
         online
           ..clear()
           ..addAll((event['online'] as List<dynamic>).cast<int>());
+        voiceRooms.clear();
+        (event['voice'] as Map<String, dynamic>? ?? const {}).forEach((room, members) {
+          voiceRooms[room] = _members(members as List<dynamic>);
+        });
         // Messages may have been missed while offline: reload what is open.
         for (final entry in conversations.entries) {
           if (entry.value.loaded) loadLatest(entry.key);
@@ -209,7 +253,8 @@ class AppState extends ChangeNotifier {
         users[user.id] = user;
         if (user.id == me?.id) me = user;
       case 'message':
-        _upsert(Message.fromJson(event['message'] as Map<String, dynamic>));
+        final message = Message.fromJson(event['message'] as Map<String, dynamic>);
+        _upsert(message);
       case 'message_update':
         _upsert(Message.fromJson(event['message'] as Map<String, dynamic>));
       case 'message_delete':
@@ -223,7 +268,42 @@ class AppState extends ChangeNotifier {
             : groups[id] = Group.fromJson(event['group'] as Map<String, dynamic>);
       case 'banned':
         banned = true;
+        _endCall();
         _disconnect();
+      case 'voice_room':
+        final members = _members(event['members'] as List<dynamic>);
+        members.isEmpty ? voiceRooms.remove(event['room']) : voiceRooms[event['room'] as String] = members;
+        // The callee picked up: stop the outgoing ring.
+        if (outgoingTo != null && members.any((m) => m.userId == outgoingTo) && event['room'] == call.room) {
+          _clearOutgoing();
+        }
+        if (event['room'] == call.room) _hangUpIfAlone();
+      case 'voice_joined':
+        call.onJoined(event['room'] as String, (event['peers'] as List<dynamic>).cast<int>());
+      case 'voice_peer_left':
+        call.onPeerLeft(event['room'] as String, event['userId'] as int);
+        _hangUpIfAlone();
+      case 'voice_kicked':
+        call.cleanup();
+        _clearOutgoing();
+        _notice(
+          event['reason'] == 'deleted'
+              ? 'El canal de voz se eliminó.'
+              : 'Te uniste a la voz desde otro dispositivo o pestaña.',
+        );
+      case 'rtc':
+        call.onSignal(event['room'] as String? ?? '', event['from'] as int, event['data'] as Map<String, dynamic>);
+        return;
+      case 'ring':
+        _onRing(event);
+      case 'ring_cancel' || 'ring_handled':
+        if (ringing?.from == event['from']) _dismissRing();
+      case 'ring_decline':
+        if (outgoingTo == event['from']) {
+          _clearOutgoing();
+          _notice('${userById(event['from'] as int).displayName} rechazó la llamada.');
+          _hangUpIfAlone();
+        }
       default:
         return;
     }
@@ -294,10 +374,108 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void typing(String key) => _sendEvent({'type': 'typing', 'channel': key});
+  List<VoiceMember> _members(List<dynamic> list) =>
+      list.map((m) => VoiceMember.fromJson(m as Map<String, dynamic>)).toList();
+
+  List<VoiceMember> membersOf(String room) => voiceRooms[room] ?? const [];
+
+  // ---- Calls ----
+
+  void _onRing(Map<String, dynamic> event) {
+    final room = event['room'] as String;
+    if (call.room == room) return;
+    _ringTimer?.cancel();
+    _ringTimer = Timer(ringTimeout, _dismissRing);
+    ringing = IncomingCall(
+      from: event['from'] as int,
+      room: room,
+      video: event['video'] == true,
+      group: event['group'] as int?,
+    );
+  }
+
+  void _dismissRing() {
+    _ringTimer?.cancel();
+    if (ringing == null) return;
+    ringing = null;
+    notifyListeners();
+  }
+
+  /// Answers the ringing call: `ring_cancel` tells the caller (and this user's other devices) it was picked up.
+  Future<String?> acceptRing({bool audioOnly = false}) async {
+    final ring = ringing;
+    if (ring == null) return null;
+    _dismissRing();
+    sendEvent({'type': 'ring_cancel', 'to': ring.from});
+    final joined = await call.join(ring.room, video: ring.video && !audioOnly);
+    return joined ? ring.room : null;
+  }
+
+  void declineRing() {
+    final ring = ringing;
+    if (ring == null) return;
+    sendEvent({'type': 'ring_decline', 'to': ring.from});
+    _dismissRing();
+  }
+
+  /// Calls a user (direct key) or starts a group call; voice channels are joined without ringing anyone.
+  Future<bool> startCall(String room, {bool video = false}) async {
+    final wasEmpty = membersOf(room).isEmpty;
+    if (!await call.join(room, video: video)) return false;
+    final parts = room.split(':');
+    if (parts.first == 'g' && wasEmpty) {
+      sendEvent({'type': 'ring', 'group': int.parse(parts[1]), 'video': video});
+    } else if (parts.first == 'd') {
+      final other = parts.skip(1).map(int.parse).firstWhere((id) => id != me?.id, orElse: () => 0);
+      if (other == 0 || membersOf(room).any((m) => m.userId == other)) return true;
+      sendEvent({'type': 'ring', 'to': other, 'video': video});
+      _clearOutgoing();
+      outgoingTo = other;
+      _outgoingTimer = Timer(ringTimeout, () {
+        if (outgoingTo != other) return;
+        sendEvent({'type': 'ring_cancel', 'to': other});
+        _clearOutgoing();
+        _notice('${userById(other).displayName} no respondió.');
+        _hangUpIfAlone();
+      });
+      notifyListeners();
+    }
+    return true;
+  }
+
+  void hangUp() {
+    final outgoing = outgoingTo;
+    if (outgoing != null) sendEvent({'type': 'ring_cancel', 'to': outgoing});
+    _clearOutgoing();
+    call.leave();
+    notifyListeners();
+  }
+
+  void _endCall() {
+    if (call.active) hangUp();
+    _dismissRing();
+  }
+
+  void _clearOutgoing() {
+    _outgoingTimer?.cancel();
+    _outgoingTimer = null;
+    outgoingTo = null;
+  }
+
+  /// A direct call ends when the other person leaves or never picks up.
+  void _hangUpIfAlone() {
+    final room = call.room;
+    if (room == null || !room.startsWith('d:') || outgoingTo != null) return;
+    if (membersOf(room).every((m) => m.userId == me?.id) && call.peers.isEmpty) hangUp();
+  }
+
+  void typing(String key) => sendEvent({'type': 'typing', 'channel': key});
 
   @override
   void dispose() {
+    _endCall();
+    call.dispose();
+    notices.close();
     _disconnect();
     super.dispose();
   }

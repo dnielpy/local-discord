@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_ringtone_player: ^4.0.0+4
+  flutter_webrtc: ^1.8.0
   http: ^1.7.0
   image_picker: ^1.2.4
   material_ui: ^1.1.0

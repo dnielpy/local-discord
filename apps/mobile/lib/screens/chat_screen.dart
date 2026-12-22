@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../app_state.dart';
+import '../calls/call_screen.dart';
 import '../models.dart';
 import '../widgets/avatar.dart';
 
@@ -79,6 +80,15 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _call({required bool video}) async {
+    if (state.call.room == key) {
+      if (video && !state.call.videoOn) await state.call.setVideo(true);
+    } else if (!await state.startCall(key, video: video)) {
+      return;
+    }
+    if (mounted) await CallScreen.open(context, state);
+  }
+
   void _onChanged(String _) {
     final now = DateTime.now();
     if (now.difference(_lastTyping) > const Duration(seconds: 3)) {
@@ -95,7 +105,19 @@ class _ChatScreenState extends State<ChatScreen> {
         final convo = state.conversation(key);
         final messages = convo.messages.reversed.toList();
         return Scaffold(
-          appBar: AppBar(title: Text(state.titleFor(key))),
+          appBar: AppBar(
+            title: Text(state.titleFor(key)),
+            actions: [
+              if (key.startsWith('d:') || key.startsWith('g:')) ...[
+                IconButton(icon: const Icon(Icons.call), tooltip: 'Llamar', onPressed: () => _call(video: false)),
+                IconButton(
+                  icon: const Icon(Icons.videocam),
+                  tooltip: 'Videollamada',
+                  onPressed: () => _call(video: true),
+                ),
+              ],
+            ],
+          ),
           body: Column(
             children: [
               Expanded(
