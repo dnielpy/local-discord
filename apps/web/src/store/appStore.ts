@@ -87,6 +87,7 @@ export interface AppState {
   dmOrder: string[];
   lastIds: Record<string, number>;
   lastRead: Record<string, number> | null;
+  reads: Record<string, Record<number, number>>;
   mentions: Record<string, number>;
   dmUnread: Record<string, number>;
   drafts: Record<string, string>;
@@ -133,6 +134,7 @@ export const useApp = create<AppState>(() => ({
   dmOrder: [],
   lastIds: {},
   lastRead: load<Record<string, number> | null>('lastRead', null),
+  reads: {},
   mentions: load('mentions', {}),
   dmUnread: load('dmUnread', {}),
   drafts: {},

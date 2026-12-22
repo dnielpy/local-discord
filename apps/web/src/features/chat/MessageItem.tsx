@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { isOnlyEmoji, QUICK_REACTIONS } from '../../assets/emoji';
 import { Avatar } from '../../components/Avatar';
+import { ICON_PATHS } from '../../assets/iconPaths';
 import { Icon } from '../../components/Icon';
 import { useMarkdown } from '../../components/Markdown';
 import { escapeHtml } from '../../lib/markdown';
@@ -81,14 +82,33 @@ function EditBox({ message }: { message: Message }) {
   );
 }
 
-function MessageContent({ message, jumbo }: { message: Message; jumbo: boolean }) {
+function MessageContent({ message, jumbo, seenLabel }: { message: Message; jumbo: boolean; seenLabel: string }) {
   const html = useMarkdown(jumbo ? '' : message.content);
   const edited = message.editedAt
     ? `<span class="edited" title="${escapeHtml(fullStamp(message.editedAt))}">(editado)</span>`
     : '';
   const body = jumbo ? `<span class="emoji-char">${escapeHtml(message.content.trim())}</span>` : html;
-  return <div className={`msg-content ${jumbo ? 'jumbo' : ''}`} dangerouslySetInnerHTML={{ __html: body + edited }} />;
+  return <div className={`msg-content ${jumbo ? 'jumbo' : ''}`} dangerouslySetInnerHTML={{ __html: body + edited + seenMarkHtml(seenLabel) }} />;
 }
+
+const NO_READS: Record<number, number> = {};
+
+function useSeenLabel(message: Message, meId: number, enabled: boolean): string {
+  const reads = useApp((s) => s.reads[message.channel] ?? NO_READS);
+  const users = useApp((s) => s.users);
+  if (!enabled) return '';
+  const id = Number(message.id);
+  const names = Object.entries(reads)
+    .filter(([userId, readId]) => Number(userId) !== meId && readId >= id)
+    .map(([userId]) => users[Number(userId)]?.displayName)
+    .filter(Boolean);
+  return names.length ? `Visto por ${names.join(', ')}` : '';
+}
+
+const seenMarkHtml = (label: string) =>
+  label ? `<span class="msg-seen" data-tip="${escapeHtml(label)}">${eyeSvg}</span>` : '';
+
+const eyeSvg = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS.eye}</svg>`;
 
 function MessageItemView({ message, prev, forceStart, preview }: MessageItemProps) {
   const author = useApp((s) => userIn(s, message.authorId));
@@ -99,6 +119,7 @@ function MessageItemView({ message, prev, forceStart, preview }: MessageItemProp
   const start =
     forceStart || !prev || prev.authorId !== message.authorId || message.createdAt - prev.createdAt > GROUP_WINDOW || !!message.replyTo;
   const mine = message.authorId === meId;
+  const seenLabel = useSeenLabel(message, meId, mine && !message.pending && !preview);
   const id = Number(message.id);
   const cls = [
     'msg',
@@ -213,9 +234,10 @@ function MessageItemView({ message, prev, forceStart, preview }: MessageItemProp
       {editing ? (
         <EditBox message={message} />
       ) : (
-        message.content && <MessageContent message={message} jumbo={jumbo} />
+        message.content && <MessageContent message={message} jumbo={jumbo} seenLabel={seenLabel} />
       )}
       {attachment}
+      {seenLabel && !message.content && <span className="msg-seen-row" dangerouslySetInnerHTML={{ __html: seenMarkHtml(seenLabel) }} />}
       {message.reactions.length > 0 && (
         <div className="msg-reactions">
           {message.reactions.map((r) => (

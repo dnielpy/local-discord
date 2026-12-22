@@ -6,7 +6,7 @@ import { getState, setState } from '../store/appStore';
 import { currentRoom, groupName } from '../store/selectors';
 import type { Channel, Group, Message, User, VoiceMember, VoiceRooms } from '../types';
 import { clearOutgoing, dismissRing, onRing, onRingDeclined } from './calls';
-import { loadInbox, onMessage, onMessageDelete, onMessageUpdate, onTyping } from './chat';
+import { loadInbox, onMessage, onMessageDelete, onMessageUpdate, onReadReceipt, onTyping } from './chat';
 import { loadAdmin } from './directory';
 import { reopenCurrent, syncViewFromHash } from './navigation';
 import { enterApp, showBanned } from './session';
@@ -143,6 +143,9 @@ export function handleEvent(event: Event) {
       break;
     case 'banned':
       showBanned();
+      break;
+    case 'read':
+      onReadReceipt(String(event.channel), Number(event.userId), Number(event.messageId));
       break;
     case 'typing':
       onTyping(event.channel as string, event.userId as number);

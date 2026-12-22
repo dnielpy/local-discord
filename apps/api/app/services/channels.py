@@ -7,16 +7,17 @@ from app.domain.conversations import ConversationKey
 from app.models import Channel, ChannelKind, User
 from app.repositories.channels import ChannelRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.read_states import ReadStateRepository
 from app.schemas.channels import ChannelCreate, ChannelOut, ChannelPatch
 from app.services.ports import RealtimeGateway
 from app.services.presenters import UserPresenter, present_channel
 
 INVALID_TEXT_NAME_CHARS = re.compile(r"[^a-z0-9áéíóúñü_-]+")
-DEFAULT_CHANNELS = (
 IMPROVEMENTS_TOPIC = "Cuenta aquí las mejoras que se te ocurran y los fallos que encuentres"
+DEFAULT_CHANNELS = (
     ("general", ChannelKind.TEXT, "Charla libre de la red local"),
-    ("General", ChannelKind.VOICE, ""),
     ("mejoras", ChannelKind.TEXT, IMPROVEMENTS_TOPIC),
+    ("General", ChannelKind.VOICE, ""),
 )
 
 
@@ -34,6 +35,7 @@ class ChannelService:
     def __init__(self, session: AsyncSession, presenter: UserPresenter, gateway: RealtimeGateway) -> None:
         self.channels = ChannelRepository(session)
         self.messages = MessageRepository(session)
+        self.reads = ReadStateRepository(session)
         self.presenter = presenter
         self.gateway = gateway
 
@@ -79,6 +81,7 @@ class ChannelService:
         if channel.kind == ChannelKind.TEXT and await self.channels.count(ChannelKind.TEXT) <= 1:
             raise BadRequest("Tiene que quedar al menos un canal de texto.")
         await self.messages.delete_conversation(str(ConversationKey.channel(channel.id)))
+        await self.reads.delete_conversation(str(ConversationKey.channel(channel.id)))
         await self.channels.delete(channel)
         await self.gateway.close_voice_room(str(ConversationKey.voice(channel_id)), "deleted")
         await self._broadcast()

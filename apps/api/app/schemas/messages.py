@@ -44,6 +44,7 @@ class MessageEnvelope(CamelModel):
 class MessagePage(CamelModel):
     messages: list[MessageOut]
     has_more: bool = False
+    reads: dict[int, int] | None = None
 
 
 class MessageList(CamelModel):

@@ -9,6 +9,7 @@ from app.domain.conversations import ConversationKey
 from app.models import Group, User
 from app.repositories.groups import GroupRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.read_states import ReadStateRepository
 from app.repositories.users import UserRepository
 from app.schemas.groups import GroupCreate, GroupOut, GroupPatch
 from app.services.ports import RealtimeGateway
@@ -28,6 +29,7 @@ class GroupService:
         self.groups = GroupRepository(session)
         self.users = UserRepository(session)
         self.messages = MessageRepository(session)
+        self.reads = ReadStateRepository(session)
         self.presenter = presenter
         self.gateway = gateway
         self.max_size = max_size
@@ -74,6 +76,7 @@ class GroupService:
         remaining = await self.groups.member_ids(group.id)
         if not remaining:
             await self.messages.delete_conversation(room)
+            await self.reads.delete_conversation(room)
             await self.groups.delete(group)
             await self.gateway.send_to_user(user.id, {"type": "group", "group": None, "id": group_id})
             return

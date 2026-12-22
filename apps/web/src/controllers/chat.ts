@@ -3,6 +3,7 @@ import { channelKey, dmKey, isPrivateKey, otherInDm, viewForKey } from '../lib/c
 import { fmtSize, plainPreview } from '../lib/format';
 import { isAtBottom, requestScroll } from '../lib/scrollIntent';
 import { load, save } from '../lib/storage';
+import { socket } from '../services/socket';
 import { sounds } from '../services/voice/sounds';
 import { getState, setState, type MessageBox, type PendingUpload } from '../store/appStore';
 import { channelById, currentKey, groupName, userById } from '../store/selectors';
@@ -66,7 +67,26 @@ export function updateTitle() {
   document.title = total ? `(${total}) ${place}` : place;
 }
 
+const reportedReads: Record<string, number> = {};
+
+function reportRead(key: string) {
+  const box = getState().boxes[key];
+  const lastId = box?.list.filter((m) => !m.pending && typeof m.id === 'number').at(-1)?.id as number | undefined;
+  if (!lastId || document.hidden || (reportedReads[key] ?? 0) >= lastId) return;
+  reportedReads[key] = lastId;
+  socket.send({ type: 'read', channel: key, messageId: lastId });
+}
+
+export function onReadReceipt(key: string, userId: number, messageId: number) {
+  setState((s) => {
+    const current = s.reads[key] ?? {};
+    if ((current[userId] ?? 0) >= messageId) return {};
+    return { reads: { ...s.reads, [key]: { ...current, [userId]: messageId } } };
+  });
+}
+
 export function markRead(key: string, id?: number) {
+  reportRead(key);
   const state = getState();
   const last = id || state.lastIds[key] || 0;
   const lastRead = { ...(state.lastRead ?? {}) };
@@ -245,8 +265,11 @@ export async function ensureMessages(key: string, refetch = false) {
   setState((s) => ({ boxes: { ...s.boxes, [key]: { list: [], hasMore: false, loading: true, loaded: false } } }));
   let next: MessageBox = { list: [], hasMore: false, loading: false, loaded: false };
   try {
-    const data = await api.get<{ messages: Message[]; hasMore: boolean }>(`/api/messages?channel=${encodeURIComponent(key)}`);
+    const data = await api.get<{ messages: Message[]; hasMore: boolean; reads?: Record<number, number> }>(
+      `/api/messages?channel=${encodeURIComponent(key)}`,
+    );
     next = { list: data.messages, hasMore: data.hasMore, loading: false, loaded: true };
+    if (data.reads) setState((s) => ({ reads: { ...s.reads, [key]: { ...data.reads, ...s.reads[key] } } }));
   } catch (err) {
     toast(errorMessage(err), 'error');
   }

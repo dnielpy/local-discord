@@ -9,6 +9,7 @@ from app.domain.conversations import ConversationKey
 from app.models import Message
 from app.repositories.groups import GroupRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.read_states import ReadStateRepository
 from app.repositories.users import UserRepository
 from app.schemas.messages import (
     ConversationSummary,
@@ -37,6 +38,7 @@ class MessageService:
         self.messages = MessageRepository(session)
         self.groups = GroupRepository(session)
         self.users = UserRepository(session)
+        self.reads = ReadStateRepository(session)
         self.access = ConversationAccess(session)
         self.presenter = MessagePresenter(self.messages)
         self.gateway = gateway
@@ -46,7 +48,19 @@ class MessageService:
     async def page(self, user_id: int, raw_key: str, before: int | None) -> MessagePage:
         key = await self._readable(user_id, raw_key)
         rows = await self.messages.page(str(key), before, self.page_size)
-        return MessagePage(messages=await self.presenter.present(rows), has_more=len(rows) == self.page_size)
+        reads = None if before else await self.reads.for_conversation(str(key))
+        return MessagePage(
+            messages=await self.presenter.present(rows), has_more=len(rows) == self.page_size, reads=reads
+        )
+
+    async def mark_read(self, user_id: int, raw_key: str, message_id: int) -> None:
+        key = ConversationKey.parse(raw_key)
+        if key is None or not await self.access.can_read(user_id, key):
+            return
+        if not await self.messages.exists_in(message_id, str(key)):
+            return
+        if await self.reads.advance(user_id, str(key), message_id, clock.now()):
+            await self._deliver(key, {"type": "read", "channel": str(key), "userId": user_id, "messageId": message_id})
 
     async def search(self, user_id: int, raw_key: str, text: str) -> list[MessageOut]:
         key = ConversationKey.parse(raw_key)

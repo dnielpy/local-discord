@@ -7,6 +7,7 @@ from app.realtime.client import Client
 from app.repositories.groups import GroupRepository
 from app.repositories.users import UserRepository
 from app.services.access import ConversationAccess
+from app.services.messages import MessageService
 
 Command = Callable[[Client, dict[str, Any]], Awaitable[None]]
 
@@ -32,6 +33,7 @@ class SocketCommands:
             "ring_cancel": self.ring_answer,
             "ring_decline": self.ring_answer,
             "ping": self.ping,
+            "read": self.read,
         }
 
     async def dispatch(self, client: Client, message: Any) -> None:
@@ -112,6 +114,15 @@ class SocketCommands:
         for other in self.hub.clients_of(client.user_id):
             if other is not client:
                 other.send_json({"type": "ring_handled", "from": target})
+
+    async def read(self, client: Client, message: dict[str, Any]) -> None:
+        message_id = _as_int(message.get("messageId"))
+        if message_id is None:
+            return
+        settings = self.container.settings
+        async with self.container.database.session() as session:
+            service = MessageService(session, self.hub, settings.upload_dir, settings.message_page_size)
+            await service.mark_read(client.user_id, str(message.get("channel") or ""), message_id)
 
     async def ping(self, client: Client, message: dict[str, Any]) -> None:
         client.send_json({"type": "pong"})

@@ -22,6 +22,7 @@ async def test_default_channels_exist_and_messages_flow(client):
     page = await client.get("/api/messages", params={"channel": "c:1"}, cookies=alice)
     assert [m["content"] for m in page.json()["messages"]] == ["hola"]
     assert page.json()["messages"][0]["attachment"] is None
+    assert page.json()["reads"] == {}
 
 
 async def test_direct_messages_are_private(client):
