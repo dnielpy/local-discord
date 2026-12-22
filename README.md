@@ -4,11 +4,12 @@ Chat para la red local: cuentas, usuarios en línea, canales de texto y de voz, 
 
 ## Estructura
 
-Monorepo de [Turborepo](https://turbo.build) con tres apps:
+Monorepo de [Turborepo](https://turbo.build) con cuatro apps:
 
 - `apps/api`: backend en FastAPI con PostgreSQL (SQLAlchemy async + Alembic). Capas: `api` (rutas y dependencias), `services` (casos de uso), `repositories` (acceso a datos), `models`, `schemas` y `realtime` (WebSocket, salas de voz y relay de audio y vídeo).
 - `apps/web`: frontend en React + TypeScript con Vite y Zustand. Organizado por funcionalidades en `src/features`, con la lógica en `src/controllers` y los servicios del navegador (WebSocket, motor de voz) en `src/services`.
 - `apps/mobile`: app para Android e iOS en Flutter (Dart). Usa la misma API y el mismo WebSocket que la web.
+- `apps/ios`: app para iPhone con Capacitor. Abre la web del servidor dentro de una app nativa, con llamadas y videollamadas.
 
 ## Desarrollo
 
@@ -49,6 +50,25 @@ flutter build apk --release --split-per-abi   # APKs en build/app/outputs/flutte
 ```
 
 Al abrir la app se indica la dirección del servidor (por defecto `https://10.40.43.100:8000`). La app acepta el certificado autofirmado solo para el servidor indicado. Incluye inicio de sesión y registro, canales de texto, grupos, mensajes directos en tiempo real y envío de fotos; las llamadas todavía no están en la app.
+
+### App para iPhone (Capacitor)
+
+Requisitos: un Mac con Xcode y un Apple ID añadido en *Xcode > Settings > Accounts* (sirve la cuenta gratuita). No hace falta el simulador de iOS.
+
+```bash
+npm install
+cd apps/ios
+npm run device    # compila, firma e instala en el iPhone conectado
+npm run compile   # solo comprueba que compila, sin firmar
+```
+
+La primera vez, en el iPhone: activa *Ajustes > Privacidad y seguridad > Modo de desarrollador* y confía en tu cuenta en *Ajustes > General > VPN y gestión de dispositivos*. Con una cuenta gratuita la app caduca a los 7 días: conecta el iPhone y repite `npm run device`.
+
+La app carga la web del servidor, así que los cambios de `apps/web` aparecen sin reinstalarla. La dirección está en `apps/ios/capacitor.config.json` y en `apps/ios/www/index.html`. Solo acepta el certificado cuya huella SHA-256 figura en `certificateSha256`; si el servidor genera otro, actualiza ese valor:
+
+```bash
+echo | openssl s_client -connect 192.168.20.188:8000 2>/dev/null | openssl x509 -outform der | shasum -a 256
+```
 
 ## Producción
 

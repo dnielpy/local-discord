@@ -1,0 +1,19 @@
+{
+  "appId": "com.dnielpy.localdiscord",
+  "appName": "Local Discord",
+  "webDir": "www",
+  "backgroundColor": "#1E1F22",
+  "server": {
+    "url": "https://192.168.20.188:8000",
+    "errorPath": "index.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "path": "native"
+  },
+  "plugins": {
+    "LocalServer": {
+      "certificateSha256": "173191e97205e56e81b766f925d5b64f4ded6431922236d2a4663cbdd258df43"
+    }
+  }
+}

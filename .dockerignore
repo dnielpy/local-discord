@@ -6,3 +6,4 @@ data
 **/dist
 apps/api/.venv
 apps/mobile
+apps/ios

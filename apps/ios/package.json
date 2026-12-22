@@ -1,0 +1,17 @@
+{
+  "name": "@local-discord/ios",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "cap sync ios",
+    "compile": "sh scripts/build.sh CODE_SIGNING_ALLOWED=NO",
+    "device": "sh scripts/install.sh"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}
