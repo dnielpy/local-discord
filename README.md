@@ -89,3 +89,13 @@ docker compose exec api python -m scripts.import_sqlite /data/charla.db
 ```
 
 Copia usuarios (con sus contraseñas), sesiones, canales, grupos, mensajes, reacciones y bloqueos. Las fotos siguen en `uploads/`.
+
+### Desplegar desde el panel de admin
+
+Una sola vez, en el servidor:
+
+```bash
+sudo bash deploy/install.sh
+```
+
+Instala una unidad de systemd que vigila `DATA_PATH/deploy/request`. El botón «Desplegar» del panel de administración crea ese archivo; el servidor entonces hace `git pull`, construye las imágenes y reinicia los contenedores. Si la construcción falla, sigue funcionando la versión anterior. El registro queda en `DATA_PATH/deploy/deploy.log`.
