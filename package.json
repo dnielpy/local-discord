@@ -1,11 +1,21 @@
 {
-  "name": "charla",
-  "version": "1.0.0",
+  "name": "local-discord",
   "private": true,
-  "type": "module",
-  "scripts": { "start": "node server.js" },
-  "dependencies": {
-    "ws": "^8.18.0",
-    "@fontsource-variable/noto-sans": "^5.1.0"
+  "packageManager": "npm@11.13.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
