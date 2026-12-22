@@ -1,3 +1,4 @@
+import { CHANNEL_ICON } from '../../lib/channelKinds';
 import { useEffect, useState } from 'react';
 import { Avatar, GroupAvatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
@@ -116,7 +117,7 @@ export function ChatHeader({ view }: { view: View }) {
           style={manage ? { cursor: 'pointer' } : undefined}
           onClick={manage && channel ? () => openEditChannel(channel.id) : undefined}
         >
-          <Icon name={view.kind === 'channel' ? 'hash' : 'speaker'} />
+          <Icon name={channel ? CHANNEL_ICON[channel.kind] : 'hash'} />
           <h1>{channel?.name}</h1>
         </div>
         {view.kind === 'channel' && channel?.topic ? (

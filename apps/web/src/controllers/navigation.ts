@@ -1,6 +1,7 @@
 import { hashFor, keyForView } from '../lib/conversations';
 import { load, save } from '../lib/storage';
 import { getState, setState } from '../store/appStore';
+import { isCallChannel } from '../lib/channelKinds';
 import { channelById, isUnreadIn } from '../store/selectors';
 import type { View } from '../types';
 import { ensureMessages, rememberOpenDm, updateTitle } from './chat';
@@ -11,7 +12,7 @@ function viewFromHash(hash: string): View | null {
   if (hash === '#/admin' && me?.isAdmin) return { kind: 'admin' };
   if ((m = hash.match(/^#\/g\/(\d+)/)) && groups[Number(m[1])]) return { kind: 'group', id: Number(m[1]) };
   if ((m = hash.match(/^#\/c\/(\d+)/)) && channelById(Number(m[1]))?.kind === 'text') return { kind: 'channel', id: Number(m[1]) };
-  if ((m = hash.match(/^#\/v\/(\d+)/)) && channelById(Number(m[1]))?.kind === 'voice') return { kind: 'voice', id: Number(m[1]) };
+  if ((m = hash.match(/^#\/v\/(\d+)/)) && isCallChannel(channelById(Number(m[1]))?.kind)) return { kind: 'voice', id: Number(m[1]) };
   if ((m = hash.match(/^#\/d\/(\d+)/)) && users[Number(m[1])]) return { kind: 'dm', userId: Number(m[1]) };
   if (hash === '#/home' || hash === '#/') return { kind: 'home' };
   return null;

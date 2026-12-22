@@ -3,11 +3,15 @@ import { Icon } from '../../components/Icon';
 import { createChannel, deleteChannel, updateChannel } from '../../controllers/directory';
 import { openModal, toast } from '../../controllers/ui';
 import { errorMessage } from '../../lib/api';
+import { CHANNEL_ICON } from '../../lib/channelKinds';
 import { channelById } from '../../store/selectors';
+import type { ChannelKind } from '../../types';
 import { CancelButton, ModalHead } from './ModalParts';
 
-function CreateChannelModal({ initialKind }: { initialKind: 'text' | 'voice' }) {
-  const [kind, setKind] = useState(initialKind);
+const CATEGORY_LABEL: Record<ChannelKind, string> = { text: 'en Canales de texto', voice: 'en Canales de voz', video: 'en Canales de video' };
+
+function CreateChannelModal({ initialKind }: { initialKind: ChannelKind }) {
+  const [kind, setKind] = useState<ChannelKind>(initialKind);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -21,9 +25,9 @@ function CreateChannelModal({ initialKind }: { initialKind: 'text' | 'voice' }) 
     }
   };
   const onName = (value: string) => setName(kind === 'text' ? value.toLowerCase().replace(/\s/g, '-') : value);
-  const card = (type: 'text' | 'voice', title: string, text: string) => (
+  const card = (type: ChannelKind, title: string, text: string) => (
     <button type="button" className={`type-card ${kind === type ? 'sel' : ''}`} onClick={() => setKind(type)}>
-      <Icon name={type === 'text' ? 'hash' : 'speaker'} size={24} />
+      <Icon name={CHANNEL_ICON[type]} size={24} />
       <span>
         <b>{title}</b>
         <small>{text}</small>
@@ -33,20 +37,21 @@ function CreateChannelModal({ initialKind }: { initialKind: 'text' | 'voice' }) 
   );
   return (
     <>
-      <ModalHead title="Crear canal" sub={kind === 'text' ? 'en Canales de texto' : 'en Canales de voz'} />
+      <ModalHead title="Crear canal" sub={CATEGORY_LABEL[kind]} />
       <div className="modal-body">
         <div className="field">
           <label>Tipo de canal</label>
           <div className="type-cards">
             {card('text', 'Texto', 'Envía mensajes, imágenes, emojis, opiniones y chistes.')}
-            {card('voice', 'Voz', 'Pasad el rato juntos con voz y vídeo.')}
+            {card('voice', 'Voz', 'Hablad juntos; la cámara es opcional.')}
+            {card('video', 'Video', 'Entrad con la cámara encendida, como una videollamada.')}
           </div>
         </div>
         <div className="field" style={{ margin: 0 }}>
           <label htmlFor="cc-name">Nombre del canal</label>
           <div className="prefixed">
             <span id="cc-prefix">
-              <Icon name={kind === 'text' ? 'hash' : 'speaker'} size={18} />
+              <Icon name={CHANNEL_ICON[kind]} size={18} />
             </span>
             <input
               className="input"
@@ -72,7 +77,7 @@ function CreateChannelModal({ initialKind }: { initialKind: 'text' | 'voice' }) 
   );
 }
 
-export const openCreateChannel = (kind: 'text' | 'voice' = 'text') => openModal(<CreateChannelModal initialKind={kind} />);
+export const openCreateChannel = (kind: ChannelKind = 'text') => openModal(<CreateChannelModal initialKind={kind} />);
 
 function DeleteChannelModal({ id }: { id: number }) {
   const channel = channelById(id);
@@ -132,7 +137,7 @@ function EditChannelModal({ id }: { id: number }) {
           <label htmlFor="ec-name">Nombre del canal</label>
           <div className="prefixed">
             <span>
-              <Icon name={channel.kind === 'text' ? 'hash' : 'speaker'} size={18} />
+              <Icon name={CHANNEL_ICON[channel.kind]} size={18} />
             </span>
             <input className="input" id="ec-name" maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
           </div>

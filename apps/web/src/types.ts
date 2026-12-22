@@ -16,10 +16,13 @@ export interface User {
   isAdmin?: boolean;
 }
 
+export type ChannelKind = 'text' | 'voice' | 'video';
+export type CallChannelKind = Exclude<ChannelKind, 'text'>;
+
 export interface Channel {
   id: number;
   name: string;
-  kind: 'text' | 'voice';
+  kind: ChannelKind;
   topic: string;
   position: number;
   createdBy: number | null;

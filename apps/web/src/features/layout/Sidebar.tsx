@@ -8,7 +8,8 @@ import { channelKey, otherInDm, voiceKey } from '../../lib/conversations';
 import { save } from '../../lib/storage';
 import { setState, useApp, type AppState } from '../../store/appStore';
 import { canManageChannel, groupNameIn, isUnreadIn, userIn } from '../../store/selectors';
-import type { Channel, VoiceMember } from '../../types';
+import { CHANNEL_ICON } from '../../lib/channelKinds';
+import type { CallChannelKind, Channel, ChannelKind, VoiceMember } from '../../types';
 import { groupMenu, serverMenu } from '../menus/menus';
 import { openCreateChannel, openEditChannel } from '../modals/ChannelModals';
 import { openGroupPicker } from '../modals/GroupPicker';
@@ -36,7 +37,7 @@ function VoiceUser({ member }: { member: VoiceMember }) {
   );
 }
 
-function Category({ id, name, children }: { id: 'text' | 'voice'; name: string; children: (collapsed: boolean) => ReactNode }) {
+function Category({ id, name, children }: { id: ChannelKind; name: string; children: (collapsed: boolean) => ReactNode }) {
   const collapsed = useApp((s) => !!s.collapsed[id]);
   const toggle = () =>
     setState((s) => {
@@ -69,12 +70,55 @@ function Gear({ channel }: { channel: Channel }) {
   );
 }
 
-function ChannelList() {
+function CallCategory({ kind, name, empty }: { kind: CallChannelKind; name: string; empty: string }) {
   const state = useApp();
   const voice = useVoice();
   const view = state.view;
+  const channels = state.channels.filter((c) => c.kind === kind);
+  return (
+    <Category id={kind} name={name}>
+      {(collapsed) => {
+        const rows = channels
+          .map((c) => {
+            const room = voiceKey(c.id);
+            const members = state.voiceRooms[room] ?? [];
+            const active = view.kind === 'voice' && view.id === c.id;
+            const connected = voice.room === room;
+            if (collapsed && !connected && !members.length) return null;
+            return (
+              <Fragment key={c.id}>
+                <div
+                  className={`channel ${active || connected ? 'active' : ''}`}
+                  data-id={c.id}
+                  data-ctx="channel"
+                  onClick={() => openVoiceChannel(c.id)}
+                >
+                  <Icon name={CHANNEL_ICON[kind]} size={20} className="icon" />
+                  <span className="label">{c.name}</span>
+                  {members.length > 0 && <span className="count">{members.length}</span>}
+                  <Gear channel={c} />
+                </div>
+                {members.length > 0 && (
+                  <div className="voice-users">
+                    {members.map((m) => (
+                      <VoiceUser key={m.userId} member={m} />
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            );
+          })
+          .filter(Boolean);
+        return rows.length ? rows : collapsed ? null : <div className="empty-cat">{empty}</div>;
+      }}
+    </Category>
+  );
+}
+
+function ChannelList() {
+  const state = useApp();
+  const view = state.view;
   const text = state.channels.filter((c) => c.kind === 'text');
-  const voiceChannels = state.channels.filter((c) => c.kind === 'voice');
   return (
     <>
       <div className="server-banner" />
@@ -109,42 +153,8 @@ function ChannelList() {
           return rows.length ? rows : collapsed ? null : <div className="empty-cat">No hay canales de texto.</div>;
         }}
       </Category>
-      <Category id="voice" name="Canales de voz">
-        {(collapsed) => {
-          const rows = voiceChannels
-            .map((c) => {
-              const room = voiceKey(c.id);
-              const members = state.voiceRooms[room] ?? [];
-              const active = view.kind === 'voice' && view.id === c.id;
-              const connected = voice.room === room;
-              if (collapsed && !connected && !members.length) return null;
-              return (
-                <Fragment key={c.id}>
-                  <div
-                    className={`channel ${active || connected ? 'active' : ''}`}
-                    data-id={c.id}
-                    data-ctx="channel"
-                    onClick={() => openVoiceChannel(c.id)}
-                  >
-                    <Icon name="speaker" size={20} className="icon" />
-                    <span className="label">{c.name}</span>
-                    {members.length > 0 && <span className="count">{members.length}</span>}
-                    <Gear channel={c} />
-                  </div>
-                  {members.length > 0 && (
-                    <div className="voice-users">
-                      {members.map((m) => (
-                        <VoiceUser key={m.userId} member={m} />
-                      ))}
-                    </div>
-                  )}
-                </Fragment>
-              );
-            })
-            .filter(Boolean);
-          return rows.length ? rows : collapsed ? null : <div className="empty-cat">No hay canales de voz.</div>;
-        }}
-      </Category>
+      <CallCategory kind="voice" name="Canales de voz" empty="No hay canales de voz." />
+      <CallCategory kind="video" name="Canales de video" empty="No hay canales de video." />
     </>
   );
 }

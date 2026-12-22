@@ -1,7 +1,7 @@
 import { api, errorMessage } from '../lib/api';
 import { getState, setState } from '../store/appStore';
 import { userById } from '../store/selectors';
-import type { AdminOverview, Channel, Group, User } from '../types';
+import type { AdminOverview, Channel, ChannelKind, Group, User } from '../types';
 import { onGroup } from './realtime';
 import { closeLayer, navigate, toast } from './ui';
 
@@ -16,7 +16,7 @@ export async function updateMe(patch: Record<string, unknown>): Promise<User> {
   }
 }
 
-export async function createChannel(name: string, kind: 'text' | 'voice') {
+export async function createChannel(name: string, kind: ChannelKind) {
   const { channel } = await api.post<{ channel: Channel }>('/api/channels', { name, kind });
   closeLayer();
   if (!getState().channels.some((c) => c.id === channel.id)) setState((s) => ({ channels: [...s.channels, channel] }));

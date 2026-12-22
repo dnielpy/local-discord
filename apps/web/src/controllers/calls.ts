@@ -3,7 +3,7 @@ import { socket } from '../services/socket';
 import { sounds } from '../services/voice/sounds';
 import { voice } from '../services/voice/VoiceEngine';
 import { getState, setState } from '../store/appStore';
-import { groupName, userById } from '../store/selectors';
+import { channelById, groupName, userById } from '../store/selectors';
 import { navigate, toast } from './ui';
 
 const RING_TIMEOUT = 30000;
@@ -117,7 +117,7 @@ export async function joinVoiceChannel(id: number, video = false) {
 }
 
 export function openVoiceChannel(id: number) {
-  if (voice.room !== voiceKey(id)) void joinVoiceChannel(id);
+  if (voice.room !== voiceKey(id)) void joinVoiceChannel(id, channelById(id)?.kind === 'video');
   navigate({ kind: 'voice', id });
 }
 

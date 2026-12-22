@@ -45,7 +45,7 @@ class ChannelService:
             await self.channels.add(Channel(name=name, kind=kind, topic=topic, position=position))
 
     async def create(self, user: User, data: ChannelCreate) -> ChannelOut:
-        kind = ChannelKind.VOICE if data.kind == ChannelKind.VOICE else ChannelKind.TEXT
+        kind = ChannelKind(data.kind) if data.kind in set(ChannelKind) else ChannelKind.TEXT
         name = clean_channel_name(data.name, kind)
         if not name:
             raise BadRequest("Escribe un nombre para el canal.")

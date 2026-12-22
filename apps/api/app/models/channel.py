@@ -9,6 +9,10 @@ from app.models.base import Base
 class ChannelKind(StrEnum):
     TEXT = "text"
     VOICE = "voice"
+    VIDEO = "video"
+
+
+CALL_CHANNEL_KINDS = frozenset({ChannelKind.VOICE, ChannelKind.VIDEO})
 
 
 class Channel(Base):

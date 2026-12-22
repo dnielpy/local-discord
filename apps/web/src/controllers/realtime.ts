@@ -1,3 +1,4 @@
+import { isCallChannel } from '../lib/channelKinds';
 import { groupKey } from '../lib/conversations';
 import { sounds } from '../services/voice/sounds';
 import { voice, type Signal } from '../services/voice/VoiceEngine';
@@ -44,7 +45,7 @@ function onChannels(channels: Channel[]) {
   setState({ channels });
   const { view } = getState();
   const kindOf = (id: number) => channels.find((c) => c.id === id)?.kind;
-  if ((view.kind === 'channel' && kindOf(view.id) !== 'text') || (view.kind === 'voice' && kindOf(view.id) !== 'voice')) {
+  if ((view.kind === 'channel' && kindOf(view.id) !== 'text') || (view.kind === 'voice' && !isCallChannel(kindOf(view.id)))) {
     const first = channels.find((c) => c.kind === 'text');
     navigate(first ? { kind: 'channel', id: first.id } : { kind: 'home' });
   }

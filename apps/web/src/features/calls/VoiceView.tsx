@@ -14,21 +14,22 @@ export function VoiceView({ channelId }: { channelId: number }) {
   const channel = useApp((s) => s.channels.find((c) => c.id === channelId));
   const members = useApp((s) => s.voiceRooms[room] ?? EMPTY);
   const inRoom = voice.room === room;
+  const isVideo = channel?.kind === 'video';
   if (!members.length && !inRoom) {
     return (
       <div className="voice-channel-view" id="voice-view">
         <div className="voice-empty">
           <div className="voice-empty-icon">
-            <Icon name="speaker" size={40} />
+            <Icon name={isVideo ? 'video' : 'speaker'} size={40} />
           </div>
           <h2>{channel?.name}</h2>
           <p>Nadie está aquí todavía.</p>
           <div className="voice-empty-actions">
-            <button className="btn success" onClick={() => joinVoiceChannel(channelId)}>
-              <Icon name="phone" size={18} /> Unirse a la voz
+            <button className="btn success" onClick={() => joinVoiceChannel(channelId, isVideo)}>
+              <Icon name={isVideo ? 'video' : 'phone'} size={18} /> {isVideo ? 'Unirse con cámara' : 'Unirse a la voz'}
             </button>
-            <button className="btn secondary" onClick={() => joinVoiceChannel(channelId, true)}>
-              <Icon name="video" size={18} /> Con cámara
+            <button className="btn secondary" onClick={() => joinVoiceChannel(channelId, !isVideo)}>
+              <Icon name={isVideo ? 'phone' : 'video'} size={18} /> {isVideo ? 'Solo voz' : 'Con cámara'}
             </button>
           </div>
         </div>
@@ -42,8 +43,8 @@ export function VoiceView({ channelId }: { channelId: number }) {
         <CallControls />
       ) : (
         <div className="call-controls">
-          <button className="btn success pill" onClick={() => joinVoiceChannel(channelId)}>
-            <Icon name="phone" size={18} /> Unirse a la voz
+          <button className="btn success pill" onClick={() => joinVoiceChannel(channelId, isVideo)}>
+            <Icon name={isVideo ? 'video' : 'phone'} size={18} /> {isVideo ? 'Unirse con cámara' : 'Unirse a la voz'}
           </button>
         </div>
       )}

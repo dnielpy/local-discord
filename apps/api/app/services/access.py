@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversations import ConversationKey, ConversationKind
-from app.models import ChannelKind
+from app.models import CALL_CHANNEL_KINDS, ChannelKind
 from app.repositories.channels import ChannelRepository
 from app.repositories.groups import GroupRepository
 from app.repositories.users import UserRepository
@@ -30,7 +30,7 @@ class ConversationAccess:
             return False
         match key.kind:
             case ConversationKind.VOICE:
-                return await self.channels.kind_of(key.target_id) == ChannelKind.VOICE
+                return await self.channels.kind_of(key.target_id) in CALL_CHANNEL_KINDS
             case ConversationKind.DIRECT:
                 a, b = key.ids
                 return a < b and user_id in key.ids

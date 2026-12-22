@@ -1,3 +1,4 @@
+import { CHANNEL_ICON } from '../../lib/channelKinds';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
@@ -40,7 +41,7 @@ function QuickSwitcher() {
         view: (c.kind === 'text' ? { kind: 'channel', id: c.id } : { kind: 'voice', id: c.id }) as View,
         content: (
           <>
-            <Icon name={c.kind === 'text' ? 'hash' : 'speaker'} size={20} />
+            <Icon name={CHANNEL_ICON[c.kind]} size={20} />
             <span style={nameStyle}>{c.name}</span>
             <span style={{ color: 'var(--text-muted)', fontSize: 12, marginLeft: 'auto', textTransform: 'uppercase', fontWeight: 600 }}>
               Charla LAN
