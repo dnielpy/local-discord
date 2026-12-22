@@ -16,6 +16,7 @@ const PORT = Number(process.env.PORT || 8000);
 const COOKIE = 'charla_session';
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const AVATAR_COLORS = ['#5865F2', '#757E8A', '#3BA55C', '#FAA61A', '#ED4245', '#EB459E'];
+const ADMIN_USERS = (process.env.ADMIN_USERS || 'admin').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean);
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -61,6 +62,28 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel, id);
+CREATE TABLE IF NOT EXISTS groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL DEFAULT '',
+  owner_id INTEGER NOT NULL,
+  color TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS bans (
+  ip TEXT PRIMARY KEY,
+  user_id INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 CREATE TABLE IF NOT EXISTS reactions (
   message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -69,13 +92,55 @@ CREATE TABLE IF NOT EXISTS reactions (
 );
 `);
 
+function addColumn(table, column, definition) {
+  const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+addColumn('users', 'register_ip', 'TEXT');
+addColumn('users', 'last_ip', 'TEXT');
+addColumn('users', 'banned', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'last_active', 'INTEGER');
+addColumn('channels', 'created_by', 'INTEGER');
+
+const getMeta = (key) => db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value;
+const setMeta = (key, value) => db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, String(value));
+
 if (!db.prepare('SELECT COUNT(*) AS n FROM channels').get().n) {
   const insert = db.prepare('INSERT INTO channels (name, kind, topic, position) VALUES (?, ?, ?, ?)');
   insert.run('general', 'text', 'Charla libre de la red local', 0);
-  insert.run('fotos', 'text', 'Comparte tus fotos aquí', 1);
-  insert.run('juegos', 'text', 'Partidas, LAN y torneos', 2);
-  insert.run('General', 'voice', '', 3);
-  insert.run('Juegos', 'voice', '', 4);
+  insert.run('General', 'voice', '', 1);
+  setMeta('default_channels_v2', 1);
+}
+
+if (!getMeta('default_channels_v2')) {
+  const seeded = [['fotos', 'text'], ['juegos', 'text'], ['Juegos', 'voice']];
+  for (const [name, kind] of seeded) {
+    const row = db.prepare('SELECT id FROM channels WHERE name = ? AND kind = ? AND created_by IS NULL').get(name, kind);
+    if (row && !db.prepare('SELECT 1 FROM messages WHERE channel = ?').get(`c:${row.id}`)) db.prepare('DELETE FROM channels WHERE id = ?').run(row.id);
+  }
+  setMeta('default_channels_v2', 1);
+}
+
+function isAdminRow(row) {
+  return !!row && ADMIN_USERS.includes(String(row.username).toLowerCase());
+}
+
+function isAdmin(userId) {
+  return isAdminRow(db.prepare('SELECT username FROM users WHERE id = ?').get(userId));
+}
+
+function clientIp(req) {
+  const raw = req.socket?.remoteAddress || '';
+  return raw.startsWith('::ffff:') ? raw.slice(7) : raw;
+}
+
+function isInternalIp(ip) {
+  return ip === '::1' || ip.startsWith('127.') || /^172\.(1[6-9]|2\d|3[01])\.\d+\.1$/.test(ip);
+}
+
+function isBannedIp(ip) {
+  return !!ip && !!db.prepare('SELECT 1 FROM bans WHERE ip = ?').get(ip);
 }
 
 function hashPassword(password) {
@@ -104,6 +169,7 @@ function publicUser(row) {
     customStatus: row.custom_status,
     createdAt: row.created_at,
     lastSeen: row.last_seen,
+    isAdmin: isAdminRow(row),
   };
 }
 
@@ -117,7 +183,25 @@ function getUser(id) {
 }
 
 function allChannels() {
-  return db.prepare('SELECT id, name, kind, topic, position FROM channels ORDER BY position, id').all();
+  return db.prepare('SELECT id, name, kind, topic, position, created_by AS createdBy FROM channels ORDER BY position, id').all();
+}
+
+function groupMembers(groupId) {
+  return db.prepare('SELECT user_id FROM group_members WHERE group_id = ? ORDER BY joined_at, user_id').all(groupId).map((r) => r.user_id);
+}
+
+function isGroupMember(groupId, userId) {
+  return !!db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(groupId, userId);
+}
+
+function getGroup(id) {
+  const row = db.prepare('SELECT * FROM groups WHERE id = ?').get(id);
+  if (!row) return null;
+  return { id: row.id, name: row.name, ownerId: row.owner_id, color: row.color, createdAt: row.created_at, members: groupMembers(row.id) };
+}
+
+function groupsFor(userId) {
+  return db.prepare('SELECT group_id FROM group_members WHERE user_id = ?').all(userId).map((r) => getGroup(r.group_id)).filter(Boolean);
 }
 
 function reactionsFor(messageIds) {
@@ -179,6 +263,7 @@ function canAccessChannel(userId, channel) {
     if (a === b && a === userId) return true;
     return (a === userId || b === userId) && !!getUser(a) && !!getUser(b) && a < b;
   }
+  if (channel.startsWith('g:')) return isGroupMember(Number(channel.slice(2)), userId);
   return false;
 }
 
@@ -187,6 +272,7 @@ function channelMembers(channel) {
     const [, a, b] = channel.split(':').map(Number);
     return [a, b];
   }
+  if (channel.startsWith('g:')) return groupMembers(Number(channel.slice(2)));
   return null;
 }
 
@@ -202,8 +288,13 @@ function parseCookies(header = '') {
 function sessionUser(req) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (!token) return null;
-  const row = db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
-  return row ? row.user_id : null;
+  const row = db.prepare('SELECT s.user_id, u.banned FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').get(token);
+  if (!row || row.banned) return null;
+  return row.user_id;
+}
+
+function touchUser(userId, ip) {
+  db.prepare('UPDATE users SET last_ip = COALESCE(?, last_ip), last_active = ? WHERE id = ?').run(ip || null, Date.now(), userId);
 }
 
 function createSession(res, userId) {
@@ -310,20 +401,26 @@ function deliver(channel, payload) {
   else broadcast(payload);
 }
 
-function voiceSnapshot() {
+function voiceMemberList(members) {
+  return [...members.entries()].map(([userId, st]) => ({ userId, muted: st.muted, deafened: st.deafened, video: st.video, joinedAt: st.joinedAt }));
+}
+
+function voiceSnapshot(userId) {
   const out = {};
   for (const [room, members] of voiceRooms) {
-    out[room] = [...members.entries()].map(([userId, st]) => ({ userId, muted: st.muted, deafened: st.deafened, joinedAt: st.joinedAt }));
+    const audience = channelMembers(room);
+    if (audience && !audience.includes(userId)) continue;
+    out[room] = voiceMemberList(members);
   }
   return out;
 }
 
-function broadcastVoiceRoom(room) {
+function broadcastVoiceRoom(room, extraRecipients = []) {
   const members = voiceRooms.get(room);
-  const list = members ? [...members.entries()].map(([userId, st]) => ({ userId, muted: st.muted, deafened: st.deafened, joinedAt: st.joinedAt })) : [];
-  const dmMembers = room.startsWith('d:') ? channelMembers(room) : null;
+  const list = members ? voiceMemberList(members) : [];
+  const audience = channelMembers(room);
   const payload = { type: 'voice_room', room, members: list };
-  if (dmMembers) for (const id of new Set(dmMembers)) sendTo(id, payload);
+  if (audience) for (const id of new Set([...audience, ...extraRecipients])) sendTo(id, payload);
   else broadcast(payload);
 }
 
@@ -349,6 +446,7 @@ function canUseVoiceRoom(userId, room) {
     const [, a, b] = room.split(':').map(Number);
     return a < b && (a === userId || b === userId);
   }
+  if (room.startsWith('g:')) return isGroupMember(Number(room.slice(2)), userId);
   return false;
 }
 
@@ -369,7 +467,7 @@ function joinVoice(ws, room) {
   if (!voiceRooms.has(room)) voiceRooms.set(room, new Map());
   const members = voiceRooms.get(room);
   const peers = [...members.keys()];
-  members.set(ws.userId, { ws, muted: false, deafened: false, joinedAt: Date.now() });
+  members.set(ws.userId, { ws, muted: false, deafened: false, video: false, joinedAt: Date.now() });
   ws.voiceRoom = room;
   ws.send(JSON.stringify({ type: 'voice_joined', room, peers }));
   broadcastVoiceRoom(room);
@@ -399,6 +497,7 @@ function handleSocketMessage(ws, raw) {
       if (st) {
         st.muted = !!msg.muted;
         st.deafened = !!msg.deafened;
+        st.video = !!msg.video;
         broadcastVoiceRoom(ws.voiceRoom);
       }
       break;
@@ -410,8 +509,14 @@ function handleSocketMessage(ws, raw) {
       break;
     }
     case 'ring': {
+      if (msg.group) {
+        const groupId = Number(msg.group);
+        if (!isGroupMember(groupId, userId)) break;
+        for (const member of groupMembers(groupId)) if (member !== userId) sendTo(member, { type: 'ring', from: userId, room: `g:${groupId}`, group: groupId, video: !!msg.video });
+        break;
+      }
       const to = Number(msg.to);
-      if (to !== userId && getUser(to)) sendTo(to, { type: 'ring', from: userId, room: dmKey(userId, to) });
+      if (to !== userId && getUser(to)) sendTo(to, { type: 'ring', from: userId, room: dmKey(userId, to), video: !!msg.video });
       break;
     }
     case 'ring_cancel':
@@ -427,22 +532,29 @@ function handleSocketMessage(ws, raw) {
   }
 }
 
-function relayAudio(ws, raw) {
+function relayMedia(ws, raw) {
   const room = ws.voiceRoom;
   const members = room && voiceRooms.get(room);
-  if (!members || members.get(ws.userId)?.ws !== ws || raw.length > 4096 || raw.length % 2) return;
+  if (!members || members.get(ws.userId)?.ws !== ws || raw.length < 2) return;
+  const kind = raw[0];
+  if (kind === 1 && (raw.length > 4097 || (raw.length - 1) % 2)) return;
+  if (kind === 2 && raw.length > 200 * 1024) return;
+  if (kind !== 1 && kind !== 2) return;
+  const limit = kind === 1 ? 512 * 1024 : 256 * 1024;
   const frame = Buffer.allocUnsafe(raw.length + 4);
   frame.writeUInt32BE(ws.userId, 0);
   raw.copy(frame, 4);
   for (const [userId, st] of members) {
-    if (userId !== ws.userId && st.ws.readyState === 1 && st.ws.bufferedAmount < 512 * 1024) st.ws.send(frame, { binary: true });
+    if (userId !== ws.userId && st.ws.readyState === 1 && st.ws.bufferedAmount < limit) st.ws.send(frame, { binary: true });
   }
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
-wss.on('connection', (ws, userId) => {
+wss.on('connection', (ws, userId, ip) => {
   ws.userId = userId;
+  ws.ip = ip;
+  touchUser(userId, ip);
   ws.voiceRoom = null;
   ws.isAlive = true;
   const wasOnline = clients.get(userId)?.size > 0;
@@ -453,13 +565,14 @@ wss.on('connection', (ws, userId) => {
     me: getUser(userId),
     users: allUsers(),
     channels: allChannels(),
+    groups: groupsFor(userId),
     online: onlineIds(),
-    voice: voiceSnapshot(),
+    voice: voiceSnapshot(userId),
   }));
   if (!wasOnline) broadcast({ type: 'presence', userId, online: true }, ws);
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', (raw, isBinary) => {
-    if (isBinary) relayAudio(ws, raw);
+    if (isBinary) relayMedia(ws, raw);
     else handleSocketMessage(ws, raw.toString());
   });
   ws.on('close', () => {
@@ -467,7 +580,7 @@ wss.on('connection', (ws, userId) => {
     const set = clients.get(userId);
     set.delete(ws);
     if (!set.size) {
-      db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(Date.now(), userId);
+      db.prepare('UPDATE users SET last_seen = ?, last_active = ? WHERE id = ?').run(Date.now(), Date.now(), userId);
       broadcast({ type: 'presence', userId, online: false, lastSeen: Date.now() });
     }
   });
@@ -500,7 +613,8 @@ route('POST', /^\/api\/register$/, async (req, res) => {
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return sendJson(res, 409, { error: 'Ese nombre de usuario ya está en uso.', field: 'username' });
   const name = (typeof displayName === 'string' && displayName.trim().slice(0, 32)) || username;
   const color = AVATAR_COLORS[crypto.randomInt(AVATAR_COLORS.length)];
-  const result = db.prepare('INSERT INTO users (username, display_name, password_hash, avatar_color, created_at) VALUES (?, ?, ?, ?, ?)').run(username, name, hashPassword(password), color, Date.now());
+  const ip = clientIp(req);
+  const result = db.prepare('INSERT INTO users (username, display_name, password_hash, avatar_color, created_at, register_ip, last_ip, last_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(username, name, hashPassword(password), color, Date.now(), ip, ip, Date.now());
   const user = getUser(Number(result.lastInsertRowid));
   createSession(res, user.id);
   broadcast({ type: 'user_new', user });
@@ -511,6 +625,8 @@ route('POST', /^\/api\/login$/, async (req, res) => {
   const { username, password } = await readJson(req);
   const row = typeof username === 'string' && db.prepare('SELECT * FROM users WHERE username = ?').get(username.trim());
   if (!row || typeof password !== 'string' || !verifyPassword(password, row.password_hash)) return sendJson(res, 401, { error: 'Usuario o contraseña incorrectos.' });
+  if (row.banned) return sendJson(res, 403, { error: 'Esta cuenta está bloqueada.' });
+  touchUser(row.id, clientIp(req));
   createSession(res, row.id);
   sendJson(res, 200, { user: publicUser(row) });
 }, { auth: false });
@@ -593,7 +709,11 @@ route('GET', /^\/api\/dms$/, async (req, res, userId) => {
     dms: rows
       .map((r) => ({ channel: r.channel, lastId: r.last_id, lastAt: r.last_at }))
       .filter((r) => { const [, a, b] = r.channel.split(':').map(Number); return a === userId || b === userId; }),
-    lastIds: Object.fromEntries(db.prepare("SELECT channel, MAX(id) AS last_id FROM messages WHERE channel LIKE 'c:%' GROUP BY channel").all().map((r) => [r.channel, r.last_id])),
+    lastIds: {
+      ...Object.fromEntries(db.prepare("SELECT channel, MAX(id) AS last_id FROM messages WHERE channel LIKE 'c:%' GROUP BY channel").all().map((r) => [r.channel, r.last_id])),
+      ...Object.fromEntries(groupsFor(userId).map((g) => [`g:${g.id}`, db.prepare('SELECT MAX(id) AS last_id FROM messages WHERE channel = ?').get(`g:${g.id}`).last_id || 0])),
+    },
+    groupActivity: Object.fromEntries(groupsFor(userId).map((g) => [`g:${g.id}`, db.prepare('SELECT MAX(created_at) AS t FROM messages WHERE channel = ?').get(`g:${g.id}`).t || g.createdAt])),
   });
 });
 
@@ -616,6 +736,7 @@ route('POST', /^\/api\/messages$/, async (req, res, userId) => {
   let replyTo = Number(body.replyTo) || null;
   if (replyTo && !db.prepare('SELECT 1 FROM messages WHERE id = ? AND channel = ?').get(replyTo, channel)) replyTo = null;
   const result = db.prepare('INSERT INTO messages (channel, author_id, content, attachment, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(channel, userId, content, attachment, replyTo, Date.now());
+  db.prepare('UPDATE users SET last_active = ? WHERE id = ?').run(Date.now(), userId);
   const message = getMessage(Number(result.lastInsertRowid));
   deliver(channel, { type: 'message', message, nonce: body.nonce || null });
   sendJson(res, 200, { message });
@@ -663,7 +784,229 @@ route('POST', /^\/api\/messages\/(\d+)\/reactions$/, async (req, res, userId, ur
   sendJson(res, 200, { message });
 });
 
+const CHANNEL_NAME_RE = /[^a-z0-9áéíóúñü_-]+/g;
+
+function cleanChannelName(name, kind) {
+  const trimmed = String(name || '').trim().slice(0, 50);
+  if (kind === 'text') return trimmed.toLowerCase().replace(/\s+/g, '-').replace(CHANNEL_NAME_RE, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return trimmed;
+}
+
+function canManageChannel(userId, channel) {
+  return isAdmin(userId) || channel.created_by === userId;
+}
+
+route('POST', /^\/api\/channels$/, async (req, res, userId) => {
+  const body = await readJson(req);
+  const kind = body.kind === 'voice' ? 'voice' : 'text';
+  const name = cleanChannelName(body.name, kind);
+  if (!name) return sendJson(res, 400, { error: 'Escribe un nombre para el canal.' });
+  const position = (db.prepare('SELECT MAX(position) AS p FROM channels').get().p ?? 0) + 1;
+  const result = db.prepare('INSERT INTO channels (name, kind, topic, position, created_by) VALUES (?, ?, ?, ?, ?)').run(name, kind, typeof body.topic === 'string' ? body.topic.slice(0, 1024) : '', position, userId);
+  broadcast({ type: 'channels', channels: allChannels() });
+  sendJson(res, 200, { channel: allChannels().find((c) => c.id === Number(result.lastInsertRowid)) });
+});
+
+route('PATCH', /^\/api\/channels\/(\d+)$/, async (req, res, userId, url, match) => {
+  const channel = db.prepare('SELECT * FROM channels WHERE id = ?').get(Number(match[1]));
+  if (!channel) return sendJson(res, 404, { error: 'No existe' });
+  if (!canManageChannel(userId, channel)) return sendJson(res, 403, { error: 'Solo quien creó el canal o un administrador puede editarlo.' });
+  const body = await readJson(req);
+  const name = typeof body.name === 'string' ? cleanChannelName(body.name, channel.kind) : channel.name;
+  if (!name) return sendJson(res, 400, { error: 'Escribe un nombre para el canal.' });
+  const topic = typeof body.topic === 'string' ? body.topic.slice(0, 1024) : channel.topic;
+  db.prepare('UPDATE channels SET name = ?, topic = ? WHERE id = ?').run(name, topic, channel.id);
+  broadcast({ type: 'channels', channels: allChannels() });
+  sendJson(res, 200, { ok: true });
+});
+
+route('DELETE', /^\/api\/channels\/(\d+)$/, async (req, res, userId, url, match) => {
+  const channel = db.prepare('SELECT * FROM channels WHERE id = ?').get(Number(match[1]));
+  if (!channel) return sendJson(res, 404, { error: 'No existe' });
+  if (!canManageChannel(userId, channel)) return sendJson(res, 403, { error: 'Solo quien creó el canal o un administrador puede eliminarlo.' });
+  if (channel.kind === 'text' && db.prepare("SELECT COUNT(*) AS n FROM channels WHERE kind = 'text'").get().n <= 1) return sendJson(res, 400, { error: 'Tiene que quedar al menos un canal de texto.' });
+  db.prepare('DELETE FROM messages WHERE channel = ?').run(`c:${channel.id}`);
+  db.prepare('DELETE FROM channels WHERE id = ?').run(channel.id);
+  const room = `v:${channel.id}`;
+  const members = voiceRooms.get(room);
+  if (members) {
+    for (const st of members.values()) {
+      st.ws.voiceRoom = null;
+      if (st.ws.readyState === 1) st.ws.send(JSON.stringify({ type: 'voice_kicked', room, reason: 'deleted' }));
+    }
+    voiceRooms.delete(room);
+    broadcastVoiceRoom(room);
+  }
+  broadcast({ type: 'channels', channels: allChannels() });
+  sendJson(res, 200, { ok: true });
+});
+
+const GROUP_COLORS = ['#5865F2', '#3BA55C', '#FAA61A', '#ED4245', '#EB459E', '#00A8FC', '#9B59B6'];
+
+function sendGroup(group, extra = []) {
+  for (const id of new Set([...group.members, ...extra])) sendTo(id, { type: 'group', group: group.members.includes(id) ? group : null, id: group.id });
+}
+
+route('POST', /^\/api\/groups$/, async (req, res, userId) => {
+  const body = await readJson(req);
+  const ids = [...new Set((Array.isArray(body.members) ? body.members : []).map(Number).filter((id) => id !== userId && getUser(id)))];
+  if (!ids.length) return sendJson(res, 400, { error: 'Elige al menos a una persona.' });
+  if (ids.length > 24) return sendJson(res, 400, { error: 'Un grupo puede tener hasta 25 personas.' });
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
+  const now = Date.now();
+  const result = db.prepare('INSERT INTO groups (name, owner_id, color, created_at) VALUES (?, ?, ?, ?)').run(name, userId, GROUP_COLORS[crypto.randomInt(GROUP_COLORS.length)], now);
+  const groupId = Number(result.lastInsertRowid);
+  const insert = db.prepare('INSERT INTO group_members (group_id, user_id, joined_at) VALUES (?, ?, ?)');
+  insert.run(groupId, userId, now);
+  for (const id of ids) insert.run(groupId, id, now);
+  const group = getGroup(groupId);
+  sendGroup(group);
+  sendJson(res, 200, { group });
+});
+
+route('PATCH', /^\/api\/groups\/(\d+)$/, async (req, res, userId, url, match) => {
+  const groupId = Number(match[1]);
+  if (!isGroupMember(groupId, userId)) return sendJson(res, 404, { error: 'No existe' });
+  const body = await readJson(req);
+  if (typeof body.name === 'string') db.prepare('UPDATE groups SET name = ? WHERE id = ?').run(body.name.trim().slice(0, 100), groupId);
+  if (Array.isArray(body.add)) {
+    const current = groupMembers(groupId);
+    const ids = [...new Set(body.add.map(Number))].filter((id) => !current.includes(id) && getUser(id));
+    if (current.length + ids.length > 25) return sendJson(res, 400, { error: 'Un grupo puede tener hasta 25 personas.' });
+    const insert = db.prepare('INSERT INTO group_members (group_id, user_id, joined_at) VALUES (?, ?, ?)');
+    for (const id of ids) insert.run(groupId, id, Date.now());
+  }
+  if (body.remove !== undefined) {
+    const group = getGroup(groupId);
+    const target = Number(body.remove);
+    if (group.ownerId !== userId && !isAdmin(userId)) return sendJson(res, 403, { error: 'Solo el propietario puede quitar personas.' });
+    if (target !== group.ownerId) db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupId, target);
+    sendGroup(getGroup(groupId), [target]);
+    return sendJson(res, 200, { group: getGroup(groupId) });
+  }
+  const group = getGroup(groupId);
+  sendGroup(group);
+  sendJson(res, 200, { group });
+});
+
+route('POST', /^\/api\/groups\/(\d+)\/leave$/, async (req, res, userId, url, match) => {
+  const groupId = Number(match[1]);
+  if (!isGroupMember(groupId, userId)) return sendJson(res, 404, { error: 'No existe' });
+  db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupId, userId);
+  for (const ws of clients.get(userId) || []) if (ws.voiceRoom === `g:${groupId}`) leaveVoice(ws);
+  const rest = groupMembers(groupId);
+  if (!rest.length) {
+    db.prepare('DELETE FROM messages WHERE channel = ?').run(`g:${groupId}`);
+    db.prepare('DELETE FROM groups WHERE id = ?').run(groupId);
+    sendTo(userId, { type: 'group', group: null, id: groupId });
+    return sendJson(res, 200, { ok: true });
+  }
+  const group = getGroup(groupId);
+  if (group.ownerId === userId) db.prepare('UPDATE groups SET owner_id = ? WHERE id = ?').run(rest[0], groupId);
+  sendGroup(getGroup(groupId), [userId]);
+  sendJson(res, 200, { ok: true });
+});
+
+function requireAdmin(res, userId) {
+  if (isAdmin(userId)) return true;
+  sendJson(res, 403, { error: 'Solo para administradores.' });
+  return false;
+}
+
+route('GET', /^\/api\/admin\/overview$/, async (req, res, userId) => {
+  if (!requireAdmin(res, userId)) return;
+  const online = new Set(onlineIds());
+  const stats = new Map(db.prepare("SELECT author_id, COUNT(*) AS messages, COALESCE(SUM(CASE WHEN attachment IS NOT NULL THEN json_extract(attachment, '$.size') ELSE 0 END), 0) AS media, SUM(CASE WHEN attachment IS NOT NULL THEN 1 ELSE 0 END) AS files, MAX(created_at) AS last_message FROM messages GROUP BY author_id").all().map((r) => [r.author_id, r]));
+  const bans = db.prepare('SELECT ip, user_id AS userId, created_at AS createdAt FROM bans ORDER BY created_at DESC').all();
+  const bannedIps = new Set(bans.map((b) => b.ip));
+  const users = db.prepare('SELECT * FROM users ORDER BY created_at').all().map((row) => {
+    const st = stats.get(row.id) || {};
+    return {
+      ...publicUser(row),
+      registerIp: row.register_ip,
+      lastIp: row.last_ip,
+      banned: !!row.banned || bannedIps.has(row.register_ip) || bannedIps.has(row.last_ip),
+      online: online.has(row.id),
+      lastActive: Math.max(row.last_active || 0, row.last_seen || 0, st.last_message || 0) || row.created_at,
+      messages: st.messages || 0,
+      files: st.files || 0,
+      mediaBytes: st.media || 0,
+    };
+  });
+  let diskBytes = 0;
+  try {
+    for (const f of fs.readdirSync(UPLOAD_DIR)) diskBytes += fs.statSync(path.join(UPLOAD_DIR, f)).size;
+  } catch {}
+  sendJson(res, 200, {
+    totals: {
+      users: users.length,
+      online: users.filter((u) => u.online).length,
+      messages: db.prepare('SELECT COUNT(*) AS n FROM messages').get().n,
+      files: users.reduce((a, u) => a + u.files, 0),
+      mediaBytes: users.reduce((a, u) => a + u.mediaBytes, 0),
+      diskBytes,
+      channels: db.prepare('SELECT COUNT(*) AS n FROM channels').get().n,
+      groups: db.prepare('SELECT COUNT(*) AS n FROM groups').get().n,
+    },
+    users,
+    bans,
+  });
+});
+
+function disconnectUser(targetId) {
+  for (const ws of clients.get(targetId) || []) {
+    try {
+      ws.send(JSON.stringify({ type: 'banned' }));
+    } catch {}
+    ws.close(4003, 'banned');
+  }
+}
+
+route('POST', /^\/api\/admin\/users\/(\d+)\/ban$/, async (req, res, userId, url, match) => {
+  if (!requireAdmin(res, userId)) return;
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(match[1]));
+  if (!target) return sendJson(res, 404, { error: 'No existe' });
+  if (target.id === userId || isAdminRow(target)) return sendJson(res, 400, { error: 'No puedes banear a un administrador.' });
+  const myIp = clientIp(req);
+  for (const ip of new Set([target.register_ip, target.last_ip].filter(Boolean))) {
+    if (ip === myIp || isInternalIp(ip)) continue;
+    db.prepare('INSERT OR IGNORE INTO bans (ip, user_id, created_at) VALUES (?, ?, ?)').run(ip, target.id, Date.now());
+  }
+  db.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(target.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+  disconnectUser(target.id);
+  const bannedIps = new Set(db.prepare('SELECT ip FROM bans').all().map((r) => r.ip));
+  for (const [id, set] of clients) for (const ws of set) if (bannedIps.has(ws.ip) && !isAdmin(id)) ws.close(4003, 'banned');
+  sendJson(res, 200, { ok: true });
+});
+
+route('POST', /^\/api\/admin\/users\/(\d+)\/unban$/, async (req, res, userId, url, match) => {
+  if (!requireAdmin(res, userId)) return;
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(match[1]));
+  if (!target) return sendJson(res, 404, { error: 'No existe' });
+  db.prepare('UPDATE users SET banned = 0 WHERE id = ?').run(target.id);
+  db.prepare('DELETE FROM bans WHERE user_id = ? OR ip IN (?, ?)').run(target.id, target.register_ip || '', target.last_ip || '');
+  sendJson(res, 200, { ok: true });
+});
+
+route('DELETE', /^\/api\/admin\/bans\/(.+)$/, async (req, res, userId, url, match) => {
+  if (!requireAdmin(res, userId)) return;
+  db.prepare('DELETE FROM bans WHERE ip = ?').run(decodeURIComponent(match[1]));
+  sendJson(res, 200, { ok: true });
+});
+
+const BANNED_PAGE = '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso bloqueado</title><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#313338;color:#dbdee1;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><h1 style="color:#f2f3f5;font-size:24px">Acceso bloqueado</h1><p>Un administrador ha bloqueado el acceso desde esta conexión.</p></div></body></html>';
+
 async function handleRequest(req, res) {
+  const ip = clientIp(req);
+  if (isBannedIp(ip)) {
+    const viaSession = sessionUser(req);
+    if (!viaSession || !isAdmin(viaSession)) {
+      if (req.url.startsWith('/api/')) return sendJson(res, 403, { error: 'Acceso bloqueado por un administrador.', banned: true });
+      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(BANNED_PAGE);
+    }
+  }
   const url = new URL(req.url, 'https://localhost');
   const pathname = decodeURIComponent(url.pathname);
   try {
@@ -711,12 +1054,13 @@ const appServer = hasTls
 appServer.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'https://localhost');
   const userId = url.pathname === '/ws' && sessionUser(req);
-  if (!userId) {
+  const ip = clientIp(req);
+  if (!userId || (isBannedIp(ip) && !isAdmin(userId))) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     socket.destroy();
     return;
   }
-  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, userId));
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, userId, ip));
 });
 
 if (hasTls) {

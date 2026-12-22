@@ -1,5 +1,9 @@
 const RELAY_RATE = 16000;
 const RELAY_FRAME = 320;
+const KIND_AUDIO = 1;
+const KIND_VIDEO = 2;
+const RELAY_VIDEO_WIDTH = 320;
+const RELAY_VIDEO_INTERVAL = 125;
 
 const WORKLET_SOURCE = `
 class CharlaCapture extends AudioWorkletProcessor {
@@ -89,10 +93,18 @@ registerProcessor('charla-player', CharlaPlayer);
 `;
 
 export class Voice {
-  constructor({ send, sendBinary, getMembers, onChange, onSpeaking, onError, getSettings }) {
+  constructor({ send, sendBinary, getBuffered, getMembers, onChange, onSpeaking, onError, getSettings, onVideoFrame }) {
     this.send = send;
     this.sendBinary = sendBinary;
+    this.getBuffered = getBuffered || (() => 0);
     this.getMembers = getMembers;
+    this.onVideoFrame = onVideoFrame || (() => {});
+    this.camStream = null;
+    this.videoOn = false;
+    this.facing = 'user';
+    this.videoBusy = false;
+    this.relayVideo = new Map();
+    this.videoCapture = null;
     this.players = new Map();
     this.capture = null;
     this.workletReady = null;
@@ -137,8 +149,11 @@ export class Voice {
     return navigator.mediaDevices.getUserMedia({ audio, video: false });
   }
 
-  async join(room) {
-    if (this.room === room) return true;
+  async join(room, opts = {}) {
+    if (this.room === room) {
+      if (opts.video && !this.videoOn) this.setVideo(true);
+      return true;
+    }
     if (this.room) this.leave();
     this.status = 'connecting';
     this.room = room;
@@ -167,7 +182,187 @@ export class Voice {
     if (this.room !== room) return false;
     this.startMeter();
     this.send({ type: 'voice_join', room });
+    if (opts.video) this.setVideo(true);
     return true;
+  }
+
+  async getCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Tu navegador no permite usar la cámara en esta página. Ábrela con https://.');
+    const settings = this.getSettings();
+    const video = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } };
+    if (settings.videoDevice && this.facing === 'user') video.deviceId = { ideal: settings.videoDevice };
+    else video.facingMode = this.facing;
+    return navigator.mediaDevices.getUserMedia({ video, audio: false });
+  }
+
+  get camTrack() {
+    return this.camStream?.getVideoTracks()[0] || null;
+  }
+
+  async setVideo(on) {
+    if (!this.room || this.videoBusy) return;
+    if (on === this.videoOn) return;
+    this.videoBusy = true;
+    try {
+      if (on) {
+        let stream;
+        try {
+          stream = await this.getCamera();
+        } catch (err) {
+          const name = err && err.name;
+          if (name === 'NotAllowedError') this.onError('Permiso de cámara denegado. Actívalo en el candado de la barra de direcciones.');
+          else if (name === 'NotFoundError' || name === 'OverconstrainedError') this.onError('No se encontró ninguna cámara.');
+          else if (name === 'NotReadableError') this.onError('La cámara está en uso por otra aplicación.');
+          else this.onError(err.message || 'No se pudo encender la cámara.');
+          return;
+        }
+        if (!this.room) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        this.camStream = stream;
+        this.videoOn = true;
+        const track = this.camTrack;
+        track.onended = () => {
+          if (this.camStream === stream) this.setVideo(false);
+        };
+        for (const peer of this.peers.values()) this.attachCamera(peer);
+        this.startVideoRelay();
+      } else {
+        this.stopCamera();
+        for (const peer of this.peers.values()) peer.videoTx?.sender.replaceTrack(null).catch(() => {});
+      }
+      this.syncState();
+      this.onChange();
+    } finally {
+      this.videoBusy = false;
+    }
+  }
+
+  async flipCamera() {
+    if (!this.videoOn) return;
+    this.facing = this.facing === 'user' ? 'environment' : 'user';
+    try {
+      const stream = await this.getCamera();
+      const old = this.camStream;
+      this.camStream = stream;
+      this.camTrack.onended = () => {
+        if (this.camStream === stream) this.setVideo(false);
+      };
+      for (const peer of this.peers.values()) this.attachCamera(peer);
+      if (this.videoCapture) this.videoCapture.video.srcObject = stream;
+      old?.getTracks().forEach((t) => t.stop());
+      this.onChange();
+    } catch {
+      this.facing = this.facing === 'user' ? 'environment' : 'user';
+      this.onError('No se pudo cambiar de cámara.');
+    }
+  }
+
+  stopCamera() {
+    this.stopVideoRelay();
+    if (this.camStream) this.camStream.getTracks().forEach((t) => t.stop());
+    this.camStream = null;
+    this.videoOn = false;
+  }
+
+  attachCamera(peer) {
+    if (!peer.videoTx) return;
+    const track = this.camTrack;
+    if (track && peer.videoTx.direction !== 'sendrecv') peer.videoTx.direction = 'sendrecv';
+    peer.videoTx.sender.replaceTrack(track).catch(() => {});
+  }
+
+  startVideoRelay() {
+    this.stopVideoRelay();
+    if (!this.camStream) return;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    video.srcObject = this.camStream;
+    video.play().catch(() => {});
+    const canvas = document.createElement('canvas');
+    const capture = { video, canvas, timer: 0, inFlight: false };
+    capture.timer = setInterval(() => this.captureVideoFrame(capture), RELAY_VIDEO_INTERVAL);
+    this.videoCapture = capture;
+  }
+
+  stopVideoRelay() {
+    if (!this.videoCapture) return;
+    clearInterval(this.videoCapture.timer);
+    this.videoCapture.video.srcObject = null;
+    this.videoCapture = null;
+  }
+
+  captureVideoFrame(capture) {
+    if (capture.inFlight || !this.room || !this.videoOn) return;
+    if (!this.getMembers().some((id) => !this.peerHasVideoPath(id))) return;
+    if (this.getBuffered() > 96 * 1024) return;
+    const { video, canvas } = capture;
+    if (video.readyState < 2 || !video.videoWidth) return;
+    const w = RELAY_VIDEO_WIDTH;
+    const h = Math.round((video.videoHeight / video.videoWidth) * w) || 180;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    capture.inFlight = true;
+    canvas.toBlob(async (blob) => {
+      try {
+        if (!blob || this.videoCapture !== capture) return;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const frame = new Uint8Array(bytes.length + 1);
+        frame[0] = KIND_VIDEO;
+        frame.set(bytes, 1);
+        this.sendBinary(frame.buffer);
+      } finally {
+        capture.inFlight = false;
+      }
+    }, 'image/jpeg', 0.6);
+  }
+
+  peerHasVideoPath(userId) {
+    const peer = this.peers.get(userId);
+    return !!peer && peer.state === 'connected' && !!peer.videoTx;
+  }
+
+  remoteVideo(userId) {
+    const peer = this.peers.get(userId);
+    if (peer && peer.state === 'connected' && peer.videoStream) return { kind: 'stream', stream: peer.videoStream };
+    const relay = this.relayVideo.get(userId);
+    if (relay && Date.now() - relay.last < 4000) return { kind: 'img', url: relay.url };
+    return null;
+  }
+
+  onBinary(buffer) {
+    if (buffer.byteLength < 6) return;
+    const view = new DataView(buffer);
+    const from = view.getUint32(0);
+    const kind = view.getUint8(4);
+    if (kind === KIND_AUDIO) this.onRelayFrame(from, new Int16Array(buffer.slice(5)));
+    else if (kind === KIND_VIDEO) this.onRelayVideo(from, buffer.slice(5));
+  }
+
+  onRelayVideo(from, bytes) {
+    if (!this.room || !this.getMembers().includes(from)) return;
+    const peer = this.peers.get(from);
+    if (peer && peer.state === 'connected' && peer.videoStream && peer.videoLive) return;
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    const prev = this.relayVideo.get(from);
+    const fresh = !prev || Date.now() - prev.last > 4000;
+    this.relayVideo.set(from, { url, last: Date.now() });
+    this.onVideoFrame(from, url, fresh);
+    if (prev) setTimeout(() => URL.revokeObjectURL(prev.url), 1000);
+  }
+
+  clearRelayVideo(userId) {
+    const entry = this.relayVideo.get(userId);
+    if (!entry) return;
+    URL.revokeObjectURL(entry.url);
+    this.relayVideo.delete(userId);
   }
 
   loadWorklet() {
@@ -224,7 +419,11 @@ export class Voice {
   onCaptured(samples) {
     if (!this.room || !this.relayNeeded()) return;
     if (this.muted || this.deafened) samples.fill(0);
-    this.sendBinary(samples.buffer);
+    if (this.getBuffered() > 256 * 1024) return;
+    const frame = new Uint8Array(samples.byteLength + 1);
+    frame[0] = KIND_AUDIO;
+    frame.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), 1);
+    this.sendBinary(frame.buffer);
   }
 
   onRelayFrame(from, samples) {
@@ -318,6 +517,12 @@ export class Voice {
         if (!this.deafened && !this.peerConnected(userId) && Date.now() - player.last < 600 && this.level(player.analyser) > threshold) next.add(userId);
       }
       for (const [userId, player] of this.players) if (this.peerConnected(userId) || Date.now() - player.last > 5000) this.closePlayer(userId);
+      for (const [userId, entry] of this.relayVideo) {
+        if (Date.now() - entry.last > 4000) {
+          this.clearRelayVideo(userId);
+          this.onChange();
+        }
+      }
       const quality = this.connectionQuality();
       if (quality !== this.lastQuality) {
         this.lastQuality = quality;
@@ -341,13 +546,31 @@ export class Voice {
   createPeer(userId, initiator) {
     this.closePeer(userId);
     const pc = new RTCPeerConnection({ iceServers: [] });
-    const peer = { pc, initiator, audio: null, analyser: null, pending: [], state: 'connecting', createdAt: Date.now() };
+    const peer = { pc, initiator, audio: null, analyser: null, pending: [], state: 'connecting', createdAt: Date.now(), videoTx: null, videoStream: null, videoLive: false };
     this.peers.set(userId, peer);
     for (const track of this.localStream.getTracks()) pc.addTrack(track, this.localStream);
+    if (initiator) {
+      peer.videoTx = pc.addTransceiver('video', { direction: 'sendrecv' });
+      if (this.camTrack) peer.videoTx.sender.replaceTrack(this.camTrack).catch(() => {});
+    }
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send({ type: 'rtc', to: userId, data: { candidate: e.candidate.toJSON() } });
     };
     pc.ontrack = (e) => {
+      if (e.track.kind === 'video') {
+        peer.videoStream = new MediaStream([e.track]);
+        peer.videoLive = !e.track.muted;
+        e.track.onunmute = () => {
+          peer.videoLive = true;
+          this.onChange();
+        };
+        e.track.onmute = () => {
+          peer.videoLive = false;
+          this.onChange();
+        };
+        this.onChange();
+        return;
+      }
       const stream = e.streams[0] || new MediaStream([e.track]);
       if (!peer.audio) {
         peer.audio = document.createElement('audio');
@@ -405,6 +628,14 @@ export class Voice {
       if (data.sdp.type === 'offer') {
         if (!peer || peer.initiator) peer = this.createPeer(from, false);
         await peer.pc.setRemoteDescription(data.sdp);
+        if (!peer.videoTx) {
+          const tx = peer.pc.getTransceivers().find((t) => t.receiver.track && t.receiver.track.kind === 'video');
+          if (tx) {
+            tx.direction = 'sendrecv';
+            peer.videoTx = tx;
+            if (this.camTrack) await tx.sender.replaceTrack(this.camTrack).catch(() => {});
+          }
+        }
         const answer = await peer.pc.createAnswer();
         await peer.pc.setLocalDescription(answer);
         this.send({ type: 'rtc', to: from, data: { sdp: peer.pc.localDescription } });
@@ -426,6 +657,7 @@ export class Voice {
     if (msg.room !== this.room) return;
     this.closePeer(msg.userId);
     this.closePlayer(msg.userId);
+    this.clearRelayVideo(msg.userId);
     this.onChange();
   }
 
@@ -451,6 +683,8 @@ export class Voice {
   cleanup() {
     for (const id of [...this.peers.keys()]) this.closePeer(id);
     for (const id of [...this.players.keys()]) this.closePlayer(id);
+    for (const id of [...this.relayVideo.keys()]) this.clearRelayVideo(id);
+    this.stopCamera();
     this.teardownCapture();
     if (this.localStream) this.localStream.getTracks().forEach((t) => t.stop());
     if (this.localAnalyser) this.localAnalyser.source.disconnect();
@@ -471,7 +705,7 @@ export class Voice {
   }
 
   syncState() {
-    if (this.room) this.send({ type: 'voice_state', muted: this.muted || this.deafened, deafened: this.deafened });
+    if (this.room) this.send({ type: 'voice_state', muted: this.muted || this.deafened, deafened: this.deafened, video: this.videoOn });
   }
 
   toggleMute() {
