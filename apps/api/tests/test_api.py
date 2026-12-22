@@ -47,8 +47,10 @@ async def test_group_lifecycle(client):
 
 async def test_last_text_channel_cannot_be_deleted(client):
     admin = await register(client, "admin")
-    response = await client.delete("/api/channels/1", cookies=admin)
-    assert response.status_code == 400
+    sent = await client.post("/api/messages", json={"channel": "c:2", "content": "idea"}, cookies=admin)
+    assert sent.status_code == 200
+    assert (await client.delete("/api/channels/1", cookies=admin)).status_code == 200
+    assert (await client.delete("/api/channels/2", cookies=admin)).status_code == 400
 
 
 async def test_admin_overview_requires_admin(client):

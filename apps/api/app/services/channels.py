@@ -13,8 +13,10 @@ from app.services.presenters import UserPresenter, present_channel
 
 INVALID_TEXT_NAME_CHARS = re.compile(r"[^a-z0-9áéíóúñü_-]+")
 DEFAULT_CHANNELS = (
+IMPROVEMENTS_TOPIC = "Cuenta aquí las mejoras que se te ocurran y los fallos que encuentres"
     ("general", ChannelKind.TEXT, "Charla libre de la red local"),
     ("General", ChannelKind.VOICE, ""),
+    ("mejoras", ChannelKind.TEXT, IMPROVEMENTS_TOPIC),
 )
 
 
