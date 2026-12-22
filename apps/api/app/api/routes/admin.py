@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends
 
-from app.api.deps import AdminServiceDep, ClientIp, CurrentUser, enforce_ip_ban
+from app.api.deps import AdminServiceDep, ClientIp, CurrentUser, DeployServiceDep, enforce_ip_ban
 from app.schemas.admin import AdminOverview, OkResponse, PasswordResetIn
+from app.schemas.deploy import DeployStatus
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(enforce_ip_ban)])
 
@@ -39,3 +40,13 @@ async def reset_password(user_id: int, data: PasswordResetIn, service: AdminServ
 async def dismiss_alert(alert_id: int, service: AdminServiceDep):
     await service.dismiss_alert(alert_id)
     return OkResponse()
+
+
+@router.get("/deploy", response_model=DeployStatus, response_model_by_alias=True)
+async def deploy_status(service: DeployServiceDep):
+    return await service.status()
+
+
+@router.post("/deploy", response_model=DeployStatus, response_model_by_alias=True)
+async def start_deploy(user: CurrentUser, service: DeployServiceDep):
+    return await service.request(user)

@@ -997,3 +997,19 @@ textarea.input { height: auto; min-height: 80px; resize: none; line-height: 20px
 .msg-seen { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--text-muted); opacity: 0.75; cursor: default; }
 .msg-seen-row { display: block; line-height: 16px; margin-top: 2px; }
 .msg-seen-row .msg-seen { margin-left: 0; }
+.deploy-card { display: flex; align-items: center; gap: 24px; padding: 16px; border-radius: 8px; background: var(--bg-secondary); flex-wrap: wrap; }
+.deploy-info { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.deploy-state { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; background: var(--bg-mod-hover); color: var(--header-secondary); }
+.deploy-state.s-success, .deploy-state.s-up_to_date { background: rgba(35, 165, 90, 0.18); color: var(--green); }
+.deploy-state.s-failed { background: rgba(242, 63, 67, 0.18); color: var(--red); }
+.deploy-state.s-running, .deploy-state.s-queued { background: rgba(88, 101, 242, 0.2); color: #c9cdfb; }
+.deploy-message { color: var(--header-primary); }
+.deploy-commit { color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deploy-when { font-size: 12px; }
+.deploy-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.deploy-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: deploySpin 0.8s linear infinite; }
+@keyframes deploySpin { to { transform: rotate(360deg); } }
+.deploy-log { margin: 12px 0 0; max-height: 320px; overflow: auto; padding: 12px; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-normal); font-size: 12px; line-height: 18px; white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 760px) {
+  .deploy-actions { width: 100%; }
+}

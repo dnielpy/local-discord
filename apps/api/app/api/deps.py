@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 
 from app.api.container import Container
-from app.core.errors import BannedAccess, Unauthorized
+from app.core.errors import BannedAccess, Forbidden, Unauthorized
 from app.core.security import normalize_ip
 from app.models import User
 from app.realtime.outbox import EventOutbox
@@ -15,6 +15,7 @@ from app.repositories.bans import BanRepository
 from app.services.admin import AdminService
 from app.services.auth import AuthService
 from app.services.channels import ChannelService
+from app.services.deploy import DeployService
 from app.services.groups import GroupService
 from app.services.messages import MessageService
 from app.services.users import UserService
@@ -118,8 +119,15 @@ def get_admin_service(uow: Uow, container: ContainerDep, user: CurrentUser) -> A
     return service
 
 
+def get_deploy_service(container: ContainerDep, user: CurrentUser) -> DeployService:
+    if not container.users.is_admin(user):
+        raise Forbidden("Solo para administradores.")
+    return DeployService(container.settings.deploy_dir)
+
+
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 MessageServiceDep = Annotated[MessageService, Depends(get_message_service)]
 ChannelServiceDep = Annotated[ChannelService, Depends(get_channel_service)]
 GroupServiceDep = Annotated[GroupService, Depends(get_group_service)]
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]
+DeployServiceDep = Annotated[DeployService, Depends(get_deploy_service)]

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
         return self.data_dir / "uploads"
 
     @property
+    def deploy_dir(self) -> Path:
+        return self.data_dir / "deploy"
+
+    @property
     def admin_usernames(self) -> frozenset[str]:
         return frozenset(name.strip().lower() for name in self.admin_users.split(",") if name.strip())
 

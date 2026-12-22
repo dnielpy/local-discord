@@ -60,3 +60,12 @@ async def test_video_channels_can_be_created(client):
     admin = await register(client, "admin")
     created = await client.post("/api/channels", json={"name": "Cine", "kind": "video"}, cookies=admin)
     assert created.json()["channel"]["kind"] == "video"
+
+
+async def test_deploy_requires_admin_and_agent(client):
+    admin = await register(client, "admin")
+    bob = await register(client, "bob")
+    assert (await client.get("/api/admin/deploy", cookies=bob)).status_code == 403
+    status = (await client.get("/api/admin/deploy", cookies=admin)).json()
+    assert status["available"] is False
+    assert (await client.post("/api/admin/deploy", cookies=admin)).status_code == 409

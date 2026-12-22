@@ -9,6 +9,7 @@ import type { AdminUser } from '../../types';
 import { MobileMenuButton } from '../chat/ChatHeader';
 import { openConfirmBan } from '../modals/SimpleModals';
 import { AlertsPanel } from './AlertsPanel';
+import { DeployPanel } from './DeployPanel';
 import { openResetPassword } from './ResetPasswordModal';
 
 const FILTERS = [
@@ -163,6 +164,7 @@ function AdminBody() {
         </div>
       </div>
       {alerts.length === 0 && <AlertsPanel alerts={alerts} />}
+      <DeployPanel />
       <div className="admin-section">
         <div className="admin-section-head">
           <h3>IP bloqueadas — {bans.length}</h3>
@@ -201,7 +203,7 @@ export function AdminView() {
           <h1>Administración</h1>
         </div>
         <div className="divider hide-mobile" />
-        <div className="topic hide-mobile">Usuarios, alertas y bloqueos</div>
+        <div className="topic hide-mobile">Usuarios, alertas, despliegue y bloqueos</div>
         <div className="tools">
           <button className="tool" data-tip="Actualizar" data-tip-pos="bottom" onClick={() => loadAdmin()}>
             <Icon name="refresh" />
