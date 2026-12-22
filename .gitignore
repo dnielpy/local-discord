@@ -1,3 +1,11 @@
 node_modules
 data
 .DS_Store
+.env
+.turbo
+dist
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
