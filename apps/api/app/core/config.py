@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     cookie_name: str = "charla_session"
     cookie_secure: bool = True
     trust_proxy_headers: bool = False
-    max_upload_bytes: int = 25 * 1024 * 1024
+    max_upload_bytes: int = 100 * 1024 * 1024
     message_page_size: int = 50
     max_group_size: int = 25
     cors_origins: list[str] = Field(default_factory=list)

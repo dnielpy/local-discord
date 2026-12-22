@@ -28,6 +28,7 @@ services:
       ADMIN_USERS: ${ADMIN_USERS:-admin}
       TRUST_PROXY_HEADERS: "true"
       COOKIE_SECURE: "true"
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-104857600}
     volumes:
       - ${DATA_PATH:-./data}:/data
 
