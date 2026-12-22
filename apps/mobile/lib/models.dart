@@ -37,6 +37,10 @@ class Channel {
   final int position;
 
   bool get isText => kind == 'text';
+
+  /// Voice and video channels share the `v:<id>` call rooms; video channels join with the camera on.
+  bool get isCall => kind == 'voice' || kind == 'video';
+  bool get isVideo => kind == 'video';
   String get key => 'c:$id';
 
   factory Channel.fromJson(Map<String, dynamic> json) => Channel(

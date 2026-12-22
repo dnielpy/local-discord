@@ -65,7 +65,7 @@ class HomeScreen extends StatelessWidget {
                     : Text(channel.topic, maxLines: 1, overflow: TextOverflow.ellipsis),
                 onTap: () => _open(context, channel.key),
               ),
-            if (state.voiceChannels.isNotEmpty) const _Section('Canales de voz'),
+            if (state.voiceChannels.isNotEmpty) const _Section('Canales de voz y vídeo'),
             for (final channel in state.voiceChannels) _voiceChannel(context, channel),
             if (groups.isNotEmpty) const _Section('Grupos'),
             for (final group in groups)
@@ -96,14 +96,14 @@ extension on HomeScreen {
     final members = state.membersOf(room);
     final inside = state.call.room == room;
     return ListTile(
-      leading: Icon(Icons.volume_up, color: inside ? const Color(0xFF23A55A) : null),
+      leading: Icon(channel.isVideo ? Icons.videocam : Icons.volume_up, color: inside ? const Color(0xFF23A55A) : null),
       title: Text(channel.name),
       subtitle: members.isEmpty
           ? null
           : Text(members.map((m) => state.userById(m.userId).displayName).join(', '), maxLines: 1),
       trailing: members.isEmpty ? null : Text('${members.length}'),
       onTap: () async {
-        if (!inside && !await state.startCall(room)) return;
+        if (!inside && !await state.startCall(room, video: channel.isVideo)) return;
         if (context.mounted) await CallScreen.open(context, state);
       },
     );

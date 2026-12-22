@@ -84,7 +84,7 @@ class AppState extends ChangeNotifier {
   bool get signedIn => api?.token != null;
 
   List<Channel> get voiceChannels =>
-      channels.where((c) => c.kind == 'voice').toList()..sort((a, b) => a.position.compareTo(b.position));
+      channels.where((c) => c.isCall).toList()..sort((a, b) => a.position.compareTo(b.position));
 
   List<Channel> get textChannels =>
       channels.where((c) => c.isText).toList()..sort((a, b) => a.position.compareTo(b.position));
