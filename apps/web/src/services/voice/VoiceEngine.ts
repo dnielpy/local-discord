@@ -77,6 +77,8 @@ export class VoiceEngine {
   private frameListeners = new Map<number, Set<FrameListener>>();
   private localStream: MediaStream | null = null;
   private peers = new Map<number, Peer>();
+  /** STUN/TURN servers sent by the API in `hello`; empty means direct LAN connections only. */
+  private iceServers: RTCIceServer[] = [];
   private players = new Map<number, RelayPlayer>();
   private relayVideo = new Map<number, { url: string; last: number }>();
   private videoCapture: VideoCapture | null = null;
@@ -577,6 +579,10 @@ export class VoiceEngine {
     }, 90);
   }
 
+  setIceServers(servers: RTCIceServer[]) {
+    this.iceServers = servers;
+  }
+
   onJoined(message: { room: string; peers: number[] }) {
     if (message.room !== this.room) return;
     this.status = 'connected';
@@ -586,7 +592,7 @@ export class VoiceEngine {
 
   private createPeer(userId: number, initiator: boolean): Peer {
     this.closePeer(userId);
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const peer: Peer = {
       pc,
       initiator,

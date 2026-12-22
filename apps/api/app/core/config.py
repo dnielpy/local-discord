@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     message_page_size: int = 50
     max_group_size: int = 25
     cors_origins: list[str] = Field(default_factory=list)
+    # WebRTC ICE servers handed to clients, comma separated (e.g. "turn:10.40.43.100:3478?transport=udp").
+    # turn: URLs get short-lived credentials signed with turn_secret (coturn's use-auth-secret). Empty: direct only.
+    ice_urls: str = ""
+    turn_secret: str = ""
+    turn_ttl_seconds: int = 24 * 60 * 60
 
     @property
     def upload_dir(self) -> Path:

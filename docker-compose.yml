@@ -29,6 +29,8 @@ services:
       TRUST_PROXY_HEADERS: "true"
       COOKIE_SECURE: "true"
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-104857600}
+      ICE_URLS: ${ICE_URLS:-}
+      TURN_SECRET: ${TURN_SECRET:-}
     volumes:
       - ${DATA_PATH:-./data}:/data
 
@@ -46,3 +48,26 @@ services:
       CERT_SAN: ${CERT_SAN:-IP:127.0.0.1,DNS:localhost}
     volumes:
       - ${DATA_PATH:-./data}:/data
+
+  # TURN/STUN for calls between devices that cannot reach each other directly (e.g. phones behind a Wi-Fi router).
+  # Opt-in: set COMPOSE_PROFILES=turn, TURN_SECRET and ICE_URLS in .env. Host networking lets it relay UDP freely.
+  turn:
+    image: coturn/coturn:4.6
+    container_name: localdiscord-turn
+    restart: unless-stopped
+    profiles: ["turn"]
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --listening-port=3478
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-}
+      - --realm=charla
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers

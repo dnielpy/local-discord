@@ -7,6 +7,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.api.container import Container
 from app.api.deps import client_ip
 from app.core import clock
+from app.core.ice import ice_servers
 from app.realtime.client import Client
 from app.realtime.commands import SocketCommands
 from app.repositories.bans import BanRepository
@@ -50,6 +51,7 @@ async def _hello(container: Container, user_id: int) -> dict:
         "groups": [group.to_payload() for group in groups],
         "online": sorted(container.hub.online_user_ids()),
         "voice": await container.hub.voice_snapshot(user_id),
+        "iceServers": ice_servers(settings, user_id),
     }
 
 

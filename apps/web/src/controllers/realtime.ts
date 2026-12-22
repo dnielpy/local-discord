@@ -21,6 +21,7 @@ function startedAt(members: VoiceMember[]) {
 async function onHello(event: Event) {
   const first = getState().phase !== 'app';
   const voiceRooms = event.voice as VoiceRooms;
+  voice.setIceServers((event.iceServers as RTCIceServer[] | undefined) ?? []);
   const callStartedAt: Record<string, number> = {};
   for (const [room, members] of Object.entries(voiceRooms)) if (members.length) callStartedAt[room] = startedAt(members);
   setState({
