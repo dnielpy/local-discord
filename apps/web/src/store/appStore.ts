@@ -78,6 +78,7 @@ export interface AppState {
   channels: Channel[];
   groups: Record<number, Group>;
   online: Set<number>;
+  restartAt: number | null;
   voiceRooms: VoiceRooms;
   callStartedAt: Record<string, number>;
   view: View;
@@ -125,6 +126,7 @@ export const useApp = create<AppState>(() => ({
   channels: [],
   groups: {},
   online: new Set(),
+  restartAt: null,
   voiceRooms: {},
   callStartedAt: {},
   view: { kind: 'home' },

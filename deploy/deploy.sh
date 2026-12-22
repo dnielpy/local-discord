@@ -8,6 +8,7 @@ HEALTH_URL="${HEALTH_URL:-https://127.0.0.1:8000/api/health}"
 REQUEST_FILE="$DEPLOY_DIR/request"
 STATUS_FILE="$DEPLOY_DIR/status.json"
 LOG_FILE="$DEPLOY_DIR/deploy.log"
+RESTART_NOTICE_SECONDS="${RESTART_NOTICE_SECONDS:-10}"
 
 exec 9>"$DEPLOY_DIR/deploy.lock"
 flock -n 9 || exit 0
@@ -22,13 +23,13 @@ started_at="$(date +%s%3N)"
 previous_commit="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
 
 write_status() {
-  local state="$1" message="$2" finished="${3:-}"
+  local state="$1" message="$2" finished="${3:-}" restart_at="${4:-}"
   local commit subject
   commit="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
   subject="$(git -C "$REPO_DIR" log -1 --format=%s)"
-  python3 - "$STATUS_FILE" "$state" "$message" "$commit" "$subject" "$previous_commit" "$started_at" "$finished" "$requested_by" <<'PY'
+  python3 - "$STATUS_FILE" "$state" "$message" "$commit" "$subject" "$previous_commit" "$started_at" "$finished" "$requested_by" "$restart_at" <<'PY'
 import json, os, sys
-path, state, message, commit, subject, previous, started, finished, requested_by = sys.argv[1:]
+path, state, message, commit, subject, previous, started, finished, requested_by, restart_at = sys.argv[1:]
 data = {
     "state": state,
     "message": message,
@@ -38,6 +39,7 @@ data = {
     "startedAt": int(started),
     "finishedAt": int(finished) if finished else None,
     "requestedBy": requested_by,
+    "restartAt": int(restart_at) if restart_at else None,
 }
 temporary = path + ".tmp"
 with open(temporary, "w") as handle:
@@ -71,6 +73,11 @@ if ! docker compose build --progress plain >>"$LOG_FILE" 2>&1; then
   git reset --keep "$previous_commit" >>"$LOG_FILE" 2>&1
   finish failed "Falló la construcción; sigue la versión anterior"
 fi
+
+restart_at="$(( $(date +%s%3N) + RESTART_NOTICE_SECONDS * 1000 ))"
+write_status restarting "Avisando a los usuarios del reinicio" "" "$restart_at"
+echo "== Avisando a los usuarios: reinicio en ${RESTART_NOTICE_SECONDS} s" >>"$LOG_FILE"
+sleep $(( RESTART_NOTICE_SECONDS + 1 ))
 
 write_status running "Desplegando"
 echo "== Desplegando" >>"$LOG_FILE"

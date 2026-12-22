@@ -11,6 +11,7 @@ const STATE_LABEL: Record<DeployState, string> = {
   idle: 'Listo',
   queued: 'En cola',
   running: 'En marcha',
+  restarting: 'Reiniciando',
   success: 'Desplegado',
   failed: 'Falló',
   up_to_date: 'Al día',

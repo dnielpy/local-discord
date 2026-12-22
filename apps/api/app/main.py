@@ -11,6 +11,7 @@ from app.api.routes import admin, auth, channels, groups, messages, realtime, up
 from app.core.config import Settings, get_settings
 from app.core.database import Database
 from app.core.errors import AppError, BannedAccess
+from app.realtime.restart_notice import RestartNoticeWatcher
 from app.services.channels import ChannelService
 
 
@@ -24,7 +25,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         app.state.container = container
         async with database.session() as session:
             await ChannelService(session, container.users, container.hub).ensure_defaults()
+        restart_notices = RestartNoticeWatcher(settings.deploy_dir / "status.json", container.hub)
+        app.state.restart_notices = restart_notices
+        restart_notices.start()
         yield
+        await restart_notices.stop()
         await database.dispose()
 
     app = FastAPI(title="Local Discord API", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")

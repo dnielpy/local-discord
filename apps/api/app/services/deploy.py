@@ -8,7 +8,7 @@ from app.models import User
 from app.schemas.deploy import DeployStatus
 
 LOG_TAIL_LINES = 80
-RUNNING_STATES = frozenset({"queued", "running"})
+RUNNING_STATES = frozenset({"queued", "running", "restarting"})
 
 
 class DeployService:

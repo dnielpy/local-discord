@@ -130,7 +130,7 @@ export interface AdminAlert {
   createdAt: number;
 }
 
-export type DeployState = 'unavailable' | 'idle' | 'queued' | 'running' | 'success' | 'failed' | 'up_to_date';
+export type DeployState = 'unavailable' | 'idle' | 'queued' | 'running' | 'restarting' | 'success' | 'failed' | 'up_to_date';
 
 export interface DeployStatus {
   available: boolean;

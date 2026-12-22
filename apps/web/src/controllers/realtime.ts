@@ -25,6 +25,7 @@ async function onHello(event: Event) {
   const callStartedAt: Record<string, number> = {};
   for (const [room, members] of Object.entries(voiceRooms)) if (members.length) callStartedAt[room] = startedAt(members);
   setState({
+    restartAt: (event.restartAt as number | null | undefined) ?? null,
     me: event.me as User,
     users: Object.fromEntries((event.users as User[]).map((u) => [u.id, u])),
     channels: event.channels as Channel[],
@@ -108,6 +109,9 @@ export function handleEvent(event: Event) {
   switch (event.type) {
     case 'hello':
       void onHello(event);
+      break;
+    case 'restart_notice':
+      setState({ restartAt: Number(event.restartAt) });
       break;
     case 'presence': {
       const userId = event.userId as number;

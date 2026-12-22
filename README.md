@@ -122,4 +122,4 @@ Una sola vez, en el servidor:
 sudo bash deploy/install.sh
 ```
 
-Instala una unidad de systemd que vigila `DATA_PATH/deploy/request`. El botón «Desplegar» del panel de administración crea ese archivo; el servidor entonces hace `git pull`, construye las imágenes y reinicia los contenedores. Si la construcción falla, sigue funcionando la versión anterior. El registro queda en `DATA_PATH/deploy/deploy.log`.
+Instala una unidad de systemd que vigila `DATA_PATH/deploy/request`. El botón «Desplegar» del panel de administración crea ese archivo; el servidor entonces hace `git pull`, construye las imágenes y reinicia los contenedores. Si la construcción falla, sigue funcionando la versión anterior. Cuando la imagen está lista, todos los usuarios ven un aviso de que la app se actualizará en 10 segundos antes del corte. Para desplegar a mano con el mismo aviso: `DEPLOY_DIR=$DATA_PATH/deploy bash deploy/deploy.sh`. El registro queda en `DATA_PATH/deploy/deploy.log`.

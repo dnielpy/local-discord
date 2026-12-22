@@ -35,7 +35,7 @@ async def _authenticate(websocket: WebSocket, container: Container, ip: str) -> 
         return user.id
 
 
-async def _hello(container: Container, user_id: int) -> dict:
+async def _hello(container: Container, user_id: int, restart_notice: dict | None) -> dict:
     settings = container.settings
     async with container.database.session() as session:
         users_service = UserService(session, container.users, container.hub, settings.upload_dir)
@@ -52,6 +52,7 @@ async def _hello(container: Container, user_id: int) -> dict:
         "online": sorted(container.hub.online_user_ids()),
         "voice": await container.hub.voice_snapshot(user_id),
         "iceServers": ice_servers(settings, user_id),
+        "restartAt": restart_notice["restartAt"] if restart_notice else None,
     }
 
 
@@ -79,7 +80,7 @@ async def realtime(websocket: WebSocket) -> None:
     writer = asyncio.create_task(client.run_writer())
     was_online = hub.register(client)
     try:
-        client.send_json(await _hello(container, user_id))
+        client.send_json(await _hello(container, user_id, websocket.app.state.restart_notices.current_notice()))
         if not was_online:
             await hub.broadcast({"type": "presence", "userId": user_id, "online": True}, exclude=client)
         while not client.closed:

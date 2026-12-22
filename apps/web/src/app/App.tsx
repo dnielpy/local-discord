@@ -6,10 +6,11 @@ import { BannedScreen, LoadingScreen } from '../features/auth/StatusScreens';
 import { IncomingCall } from '../features/calls/IncomingCall';
 import { AppShell } from '../features/layout/AppShell';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
+import { RestartBanner } from '../features/layout/RestartBanner';
 import { useApp } from '../store/appStore';
 
 function ConnectionBanner() {
-  const show = useApp((s) => s.phase === 'app' && !s.connected);
+  const show = useApp((s) => s.phase === 'app' && !s.connected && s.restartAt === null);
   if (!show) return null;
   return (
     <div
@@ -43,6 +44,7 @@ export function App() {
       {phase === 'app' && <AppShell />}
       <Toasts />
       <ConnectionBanner />
+      <RestartBanner />
       {phase === 'app' && <SettingsScreen />}
       {phase === 'app' && <IncomingCall />}
       <LayerHost />
