@@ -134,7 +134,12 @@ function notifyDesktop(message: Message) {
       ? ` (${groupName(groups[Number(key.slice(2))])})`
       : '';
   const notification = new Notification(`${author.displayName}${where}`, {
-    body: message.attachment && !message.content ? 'Envió una imagen' : plainPreview(message.content).slice(0, 140),
+    body:
+      message.attachment && !message.content
+        ? /\.(png|jpe?g|gif|webp|avif)$/i.test(message.attachment.url)
+          ? 'Envió una imagen'
+          : `Envió ${message.attachment.name}`
+        : plainPreview(message.content).slice(0, 140),
     icon: author.avatar || '/logo.svg',
     tag: key,
   });

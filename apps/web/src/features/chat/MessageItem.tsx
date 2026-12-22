@@ -6,7 +6,7 @@ import { useMarkdown } from '../../components/Markdown';
 import { escapeHtml } from '../../lib/markdown';
 import { cancelEdit, closePanel, jumpTo, mentionsMe, saveEdit, startEdit, startReply, toggleReaction } from '../../controllers/chat';
 import { openLightbox } from '../../controllers/ui';
-import { fullStamp, plainPreview, stamp, timeFmt } from '../../lib/format';
+import { fmtSize, fullStamp, plainPreview, stamp, timeFmt } from '../../lib/format';
 import { setState, useApp } from '../../store/appStore';
 import { GHOST, userIn } from '../../store/selectors';
 import type { Message } from '../../types';
@@ -24,6 +24,11 @@ interface MessageItemProps {
 }
 
 const GROUP_WINDOW = 7 * 60 * 1000;
+const IMAGE_URL = /\.(png|jpe?g|gif|webp|avif)$/i;
+
+function isImageAttachment(url: string) {
+  return IMAGE_URL.test(url);
+}
 
 function EditBox({ message }: { message: Message }) {
   const [value, setValue] = useState(message.content);
@@ -112,7 +117,18 @@ function MessageItemView({ message, prev, forceStart, preview }: MessageItemProp
   const lookup = (uid: number) => users[uid] ?? { ...GHOST, id: uid };
   const replyAuthor = reply && !reply.deleted ? lookup(reply.authorId ?? 0) : null;
   let attachment = null;
-  if (message.attachment) {
+  if (message.attachment && !isImageAttachment(message.attachment.url)) {
+    const a = message.attachment;
+    attachment = (
+      <a className="msg-file" href={a.url} download={a.name}>
+        <Icon name="upload" className="msg-file-icon" />
+        <span className="msg-file-info">
+          <span className="msg-file-name">{a.name}</span>
+          {!!a.size && <span className="msg-file-size">{fmtSize(a.size)}</span>}
+        </span>
+      </a>
+    );
+  } else if (message.attachment) {
     const a = message.attachment;
     const scale = Math.min(1, 400 / (a.width || 400), 350 / (a.height || 300));
     const width = Math.round((a.width || 400) * scale);
