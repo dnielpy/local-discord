@@ -23,7 +23,7 @@ from app.services.ports import Payload, RealtimeGateway
 from app.services.presenters import MessagePresenter
 
 MAX_CONTENT = 4000
-UPLOAD_NAME = re.compile(r"^[a-f0-9]{32}\.(png|jpg|gif|webp|avif)$")
+UPLOAD_NAME = re.compile(r"^[a-f0-9]{32}\.(png|jpg|gif|webp|avif|apk|pdf|zip|txt)$")
 
 
 class MessageService:

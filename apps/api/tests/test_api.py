@@ -55,3 +55,37 @@ async def test_admin_overview_requires_admin(client):
     await register(client, "admin")
     bob = await register(client, "bob")
     assert (await client.get("/api/admin/overview", cookies=bob)).status_code == 403
+
+
+async def test_file_attachments_upload_and_download(client):
+    alice = await register(client, "alice")
+    apk = b"PK\x03\x04fake-apk"
+    uploaded = await client.post(
+        "/api/upload",
+        content=apk,
+        headers={"content-type": "application/vnd.android.package-archive"},
+        cookies=alice,
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    name = uploaded.json()["file"]
+    assert name.endswith(".apk")
+    sent = await client.post(
+        "/api/messages",
+        json={"channel": "c:1", "content": "app", "attachment": {"file": name, "name": "charla.apk", "size": len(apk)}},
+        cookies=alice,
+    )
+    assert sent.json()["message"]["attachment"]["name"] == "charla.apk"
+    downloaded = await client.get(f"/uploads/{name}", cookies=alice)
+    assert downloaded.content == apk
+    assert downloaded.headers["content-type"] == "application/vnd.android.package-archive"
+    assert downloaded.headers["content-disposition"].startswith("attachment")
+
+
+async def test_generic_upload_type_uses_file_name(client):
+    alice = await register(client, "alice")
+    generic = {"content-type": "application/octet-stream"}
+    by_name = await client.post("/api/upload?name=manual.pdf", content=b"%PDF-1.7", headers=generic, cookies=alice)
+    assert by_name.status_code == 200
+    assert by_name.json()["file"].endswith(".pdf")
+    unknown = await client.post("/api/upload?name=run.exe", content=b"MZ", headers=generic, cookies=alice)
+    assert unknown.status_code == 415

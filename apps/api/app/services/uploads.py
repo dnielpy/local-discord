@@ -15,17 +15,42 @@ IMAGE_EXTENSIONS = {
     "image/avif": ".avif",
 }
 
+FILE_EXTENSIONS = {
+    "application/vnd.android.package-archive": ".apk",
+    "application/pdf": ".pdf",
+    "application/zip": ".zip",
+    "application/x-zip-compressed": ".zip",
+    "text/plain": ".txt",
+}
+
+# Media types some clients send for any binary file; the extension then comes from the file name.
+GENERIC_TYPES = {"", "application/octet-stream"}
+
+DOWNLOAD_TYPES = {
+    ".apk": "application/vnd.android.package-archive",
+    ".pdf": "application/pdf",
+    ".zip": "application/zip",
+    ".txt": "text/plain; charset=utf-8",
+}
+
 
 class UploadService:
     def __init__(self, upload_dir: Path, max_bytes: int) -> None:
         self.upload_dir = upload_dir
         self.max_bytes = max_bytes
 
-    async def store_image(self, content_type: str, chunks: AsyncIterator[bytes]) -> UploadOut:
+    async def store(self, content_type: str, chunks: AsyncIterator[bytes], filename: str = "") -> UploadOut:
         media_type = content_type.split(";")[0].strip().lower()
-        extension = IMAGE_EXTENSIONS.get(media_type)
+        extension = IMAGE_EXTENSIONS.get(media_type) or FILE_EXTENSIONS.get(media_type)
+        if extension is None and media_type in GENERIC_TYPES:
+            suffix = Path(filename).suffix.lower()
+            if suffix in DOWNLOAD_TYPES:
+                extension = suffix
+                media_type = DOWNLOAD_TYPES[suffix].split(";")[0]
         if extension is None:
-            raise UnsupportedMedia("Solo se pueden subir imágenes (PNG, JPG, GIF, WEBP, AVIF).")
+            raise UnsupportedMedia(
+                "Solo se pueden subir imágenes (PNG, JPG, GIF, WEBP, AVIF) y archivos APK, PDF, ZIP o TXT."
+            )
         name = secrets.token_hex(16) + extension
         target = self.upload_dir / name
         size = 0
@@ -43,6 +68,11 @@ class UploadService:
             target.unlink(missing_ok=True)
             raise BadRequest("Archivo vacío.")
         return UploadOut(file=name, size=size, type=media_type)
+
+    @staticmethod
+    def download_type(path: Path) -> str | None:
+        """Media type to force for non-image files, which are always served as downloads."""
+        return DOWNLOAD_TYPES.get(path.suffix.lower())
 
     def resolve(self, name: str) -> Path | None:
         candidate = (self.upload_dir / name).resolve()
