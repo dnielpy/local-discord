@@ -16,6 +16,7 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		A10000000000000000000011 /* BridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* BridgeViewController.swift */; };
+		A10000000000000000000014 /* KeyboardAvoidingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* KeyboardAvoidingController.swift */; };
 		A10000000000000000000012 /* LocalServerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* LocalServerPlugin.swift */; };
 		A10000000000000000000110 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000100 /* AppIcon60x60@2x.png */; };
 		A10000000000000000000111 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000101 /* AppIcon60x60@3x.png */; };
@@ -34,6 +35,7 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A10000000000000000000001 /* BridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeViewController.swift; sourceTree = "<group>"; };
+		A10000000000000000000004 /* KeyboardAvoidingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAvoidingController.swift; sourceTree = "<group>"; };
 		A10000000000000000000002 /* LocalServerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServerPlugin.swift; sourceTree = "<group>"; };
 		A10000000000000000000100 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Icons/AppIcon60x60@2x.png"; name = "AppIcon60x60@2x.png"; sourceTree = "<group>"; };
 		A10000000000000000000101 /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Icons/AppIcon60x60@3x.png"; name = "AppIcon60x60@3x.png"; sourceTree = "<group>"; };
@@ -78,6 +80,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				A10000000000000000000001 /* BridgeViewController.swift */,
+				A10000000000000000000004 /* KeyboardAvoidingController.swift */,
 				A10000000000000000000002 /* LocalServerPlugin.swift */,
 				A10000000000000000000100 /* AppIcon60x60@2x.png */,
 				A10000000000000000000101 /* AppIcon60x60@3x.png */,
@@ -176,6 +179,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A10000000000000000000012 /* LocalServerPlugin.swift in Sources */,
 				A10000000000000000000011 /* BridgeViewController.swift in Sources */,
+				A10000000000000000000014 /* KeyboardAvoidingController.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 			);
