@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from app.api.deps import AdminServiceDep, ClientIp, CurrentUser, enforce_ip_ban
-from app.schemas.admin import AdminOverview, OkResponse
+from app.schemas.admin import AdminOverview, OkResponse, PasswordResetIn
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(enforce_ip_ban)])
 
@@ -26,4 +26,16 @@ async def unban_user(user_id: int, service: AdminServiceDep):
 @router.delete("/bans/{ip}", response_model=OkResponse)
 async def remove_ip_ban(ip: str, service: AdminServiceDep):
     await service.remove_ip_ban(ip)
+    return OkResponse()
+
+
+@router.post("/users/{user_id}/password", response_model=OkResponse)
+async def reset_password(user_id: int, data: PasswordResetIn, service: AdminServiceDep):
+    await service.reset_password(user_id, data.password)
+    return OkResponse()
+
+
+@router.post("/alerts/{alert_id}/dismiss", response_model=OkResponse)
+async def dismiss_alert(alert_id: int, service: AdminServiceDep):
+    await service.dismiss_alert(alert_id)
     return OkResponse()

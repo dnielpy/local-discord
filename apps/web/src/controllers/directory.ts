@@ -122,3 +122,19 @@ export async function unbanIp(ip: string) {
     toast(errorMessage(err), 'error');
   }
 }
+
+export async function resetPassword(userId: number, password: string) {
+  await api.post(`/api/admin/users/${userId}/password`, { password });
+  closeLayer();
+  toast('Contraseña restablecida. Ya puede entrar con la nueva.', 'ok');
+  void loadAdmin(true);
+}
+
+export async function dismissAlert(alertId: number) {
+  try {
+    await api.post(`/api/admin/alerts/${alertId}/dismiss`);
+    void loadAdmin(true);
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+  }
+}

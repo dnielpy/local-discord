@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import JSONResponse
 
 from app.api.container import Container
 from app.api.deps import AuthServiceDep, ClientIp, ContainerDep, SessionToken, enforce_ip_ban
 from app.schemas.admin import OkResponse
-from app.schemas.users import LoginIn, RegisterIn, UserEnvelope
+from app.schemas.users import LoginIn, RegisterIn, UnlockRequestIn, UserEnvelope
+from app.services.auth import LoginFailure
 
 router = APIRouter(prefix="/api", tags=["auth"], dependencies=[Depends(enforce_ip_ban)])
 
@@ -31,9 +33,20 @@ async def register(data: RegisterIn, response: Response, auth: AuthServiceDep, c
 
 @router.post("/login", response_model=UserEnvelope, response_model_by_alias=True)
 async def login(data: LoginIn, response: Response, auth: AuthServiceDep, container: ContainerDep, ip: ClientIp):
-    user, token = await auth.login(data, ip)
-    _set_session_cookie(response, container, token)
-    return UserEnvelope(user=user)
+    result = await auth.login(data, ip)
+    if isinstance(result, LoginFailure):
+        body: dict = {"error": result.message}
+        if result.locked:
+            body["locked"] = True
+        return JSONResponse(body, status_code=result.status_code)
+    _set_session_cookie(response, container, result.token)
+    return UserEnvelope(user=result.user)
+
+
+@router.post("/unlock-request", response_model=OkResponse)
+async def unlock_request(data: UnlockRequestIn, auth: AuthServiceDep, ip: ClientIp):
+    await auth.request_unlock(data, ip)
+    return OkResponse()
 
 
 @router.post("/logout", response_model=OkResponse)

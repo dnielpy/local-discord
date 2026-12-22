@@ -33,6 +33,11 @@ class LoginIn(CamelModel):
     password: str = ""
 
 
+class UnlockRequestIn(CamelModel):
+    username: str = ""
+    message: str = ""
+
+
 class ProfilePatch(CamelModel):
     display_name: str | None = None
     about: str | None = None

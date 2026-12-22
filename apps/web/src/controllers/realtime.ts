@@ -7,6 +7,7 @@ import { currentRoom, groupName } from '../store/selectors';
 import type { Channel, Group, Message, User, VoiceMember, VoiceRooms } from '../types';
 import { clearOutgoing, dismissRing, onRing, onRingDeclined } from './calls';
 import { loadInbox, onMessage, onMessageDelete, onMessageUpdate, onTyping } from './chat';
+import { loadAdmin } from './directory';
 import { reopenCurrent, syncViewFromHash } from './navigation';
 import { enterApp, showBanned } from './session';
 import { navigate, toast } from './ui';

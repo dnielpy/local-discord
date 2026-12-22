@@ -29,6 +29,8 @@ class User(Base):
     register_ip: Mapped[str | None] = mapped_column(String(64))
     last_ip: Mapped[str | None] = mapped_column(String(64))
     banned: Mapped[bool] = mapped_column(Boolean, default=False)
+    failed_logins: Mapped[int] = mapped_column(default=0)
+    locked_at: Mapped[datetime | None]
     created_at: Mapped[datetime]
     last_seen: Mapped[datetime | None]
     last_active: Mapped[datetime | None]

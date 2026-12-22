@@ -1,3 +1,4 @@
+from app.models.alert import Alert
 from app.models.ban import Ban
 from app.models.base import Base
 from app.models.channel import CALL_CHANNEL_KINDS, Channel, ChannelKind
@@ -8,6 +9,7 @@ from app.models.user import User, UserStatus
 
 __all__ = [
     "CALL_CHANNEL_KINDS",
+    "Alert",
     "Ban",
     "Base",
     "Channel",

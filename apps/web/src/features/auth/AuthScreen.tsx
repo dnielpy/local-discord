@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { submitAuth } from '../../controllers/session';
-import { ApiError, errorMessage } from '../../lib/api';
+import { api, ApiError, errorMessage } from '../../lib/api';
 import { setState, useApp } from '../../store/appStore';
 
 function AuthArt() {
@@ -51,12 +51,80 @@ function Label({ htmlFor, field, text, error }: { htmlFor: string; field?: strin
   );
 }
 
+function LockedPanel({ username, onBack }: { username: string; onBack: () => void }) {
+  const [message, setMessage] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const send = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!message.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.post('/api/unlock-request', { username, message: message.trim() }, { allow401: true });
+      setSent(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="auth-form locked-panel" onSubmit={send}>
+      <div className="locked-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z" />
+        </svg>
+      </div>
+      <h1>Cuenta bloqueada</h1>
+      {sent ? (
+        <>
+          <p className="sub">Tu mensaje le llegó al administrador. Cuando te ponga una contraseña nueva, podrás entrar con ella.</p>
+          <button className="btn block" type="button" onClick={onBack}>
+            Volver a iniciar sesión
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="sub">
+            Fallaste la contraseña de <b>{username}</b> demasiadas veces. Escríbele al administrador para que te la restablezca.
+          </p>
+          {error && <div className="form-error">{error}</div>}
+          <div className="field">
+            <label htmlFor="unlock-message">Mensaje para el administrador</label>
+            <textarea
+              className="input"
+              id="unlock-message"
+              rows={4}
+              maxLength={500}
+              autoFocus
+              placeholder="Hola, soy yo y se me olvidó la contraseña…"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </div>
+          <button className="btn block" type="submit" id="unlock-send" disabled={busy || !message.trim()}>
+            Enviar mensaje
+          </button>
+          <div className="auth-foot">
+            <button type="button" className="link-btn" onClick={onBack}>
+              Volver a iniciar sesión
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  );
+}
+
 export function AuthScreen() {
   const mode = useApp((s) => s.authMode);
   const login = mode === 'login';
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
+  const [lockedUser, setLockedUser] = useState('');
   const switchMode = (next: 'login' | 'register') => {
     setErrors({});
     setFormError('');
@@ -74,7 +142,8 @@ export function AuthScreen() {
       setBusy(false);
       const message = errorMessage(err);
       const field = err instanceof ApiError ? err.field : undefined;
-      if (login) setErrors({ username: message, password: message });
+      if (err instanceof ApiError && err.locked) setLockedUser(body.username ?? '');
+      else if (login) setErrors({ username: message, password: message });
       else if (field) setErrors({ [field]: message });
       else setFormError(message);
     }
@@ -86,65 +155,69 @@ export function AuthScreen() {
         <img src="/logo.svg" alt="" />
         Charla
       </div>
-      <div className={`auth-card ${login ? 'wide' : ''}`}>
-        <form className="auth-form" id="auth-form" noValidate onSubmit={submit} key={mode}>
-          <h1>{login ? '¡Hola de nuevo!' : 'Crear una cuenta'}</h1>
-          <p className="sub">{login ? '¡Qué alegría volver a verte por aquí!' : 'Únete a la charla de tu red local.'}</p>
-          <div id="auth-error">{formError && <div className="form-error">{formError}</div>}</div>
-          {!login && (
+      <div className={`auth-card ${login && !lockedUser ? 'wide' : ''}`}>
+        {lockedUser ? (
+          <LockedPanel username={lockedUser} onBack={() => setLockedUser('')} />
+        ) : (
+          <form className="auth-form" id="auth-form" noValidate onSubmit={submit} key={mode}>
+            <h1>{login ? '¡Hola de nuevo!' : 'Crear una cuenta'}</h1>
+            <p className="sub">{login ? '¡Qué alegría volver a verte por aquí!' : 'Únete a la charla de tu red local.'}</p>
+            <div id="auth-error">{formError && <div className="form-error">{formError}</div>}</div>
+            {!login && (
+              <div className="field">
+                <Label htmlFor="f-display" text="Nombre visible" error={errors.displayName} />
+                <input className="input" id="f-display" name="displayName" maxLength={32} autoComplete="nickname" />
+              </div>
+            )}
             <div className="field">
-              <Label htmlFor="f-display" text="Nombre visible" error={errors.displayName} />
-              <input className="input" id="f-display" name="displayName" maxLength={32} autoComplete="nickname" />
+              <Label htmlFor="f-user" field="username" text="Nombre de usuario" error={errors.username} />
+              <input
+                className="input"
+                id="f-user"
+                name="username"
+                required
+                maxLength={32}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+              />
             </div>
-          )}
-          <div className="field">
-            <Label htmlFor="f-user" field="username" text="Nombre de usuario" error={errors.username} />
-            <input
-              className="input"
-              id="f-user"
-              name="username"
-              required
-              maxLength={32}
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoFocus
-            />
-          </div>
-          <div className="field">
-            <Label htmlFor="f-pass" field="password" text="Contraseña" error={errors.password} />
-            <input className="input" id="f-pass" name="password" type="password" required autoComplete={login ? 'current-password' : 'new-password'} />
-            {!login && <div className="hint">Mínimo 6 caracteres.</div>}
-          </div>
-          <button className="btn block" type="submit" id="auth-submit" disabled={busy}>
-            {busy ? (
-              <span className="spinner">
-                <i />
-                <i />
-                <i />
-              </span>
-            ) : login ? (
-              'Iniciar sesión'
-            ) : (
-              'Continuar'
-            )}
-          </button>
-          <div className="auth-foot">
-            {login ? (
-              <>
-                ¿Necesitas una cuenta?{' '}
-                <button type="button" className="link-btn" onClick={() => switchMode('register')}>
-                  Registrarse
+            <div className="field">
+              <Label htmlFor="f-pass" field="password" text="Contraseña" error={errors.password} />
+              <input className="input" id="f-pass" name="password" type="password" required autoComplete={login ? 'current-password' : 'new-password'} />
+              {!login && <div className="hint">Mínimo 6 caracteres.</div>}
+            </div>
+            <button className="btn block" type="submit" id="auth-submit" disabled={busy}>
+              {busy ? (
+                <span className="spinner">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              ) : login ? (
+                'Iniciar sesión'
+              ) : (
+                'Continuar'
+              )}
+            </button>
+            <div className="auth-foot">
+              {login ? (
+                <>
+                  ¿Necesitas una cuenta?{' '}
+                  <button type="button" className="link-btn" onClick={() => switchMode('register')}>
+                    Registrarse
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="link-btn" onClick={() => switchMode('login')}>
+                  ¿Ya tienes una cuenta?
                 </button>
-              </>
-            ) : (
-              <button type="button" className="link-btn" onClick={() => switchMode('login')}>
-                ¿Ya tienes una cuenta?
-              </button>
-            )}
-          </div>
-        </form>
-        {login && (
+              )}
+            </div>
+          </form>
+        )}
+        {login && !lockedUser && (
           <div className="auth-side">
             <div className="qr">
               <img src="/logo.svg" alt="" style={{ width: 140, height: 140 }} />

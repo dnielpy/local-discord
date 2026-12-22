@@ -975,3 +975,22 @@ textarea.input { height: auto; min-height: 80px; resize: none; line-height: 20px
   .call-stage.video .call-tiles.has-focus { flex-direction: row; flex-wrap: wrap; }
   .call-stage.video .call-tiles.has-focus .call-tile.focused { width: 100%; flex: none; aspect-ratio: 4 / 3; }
 }
+.locked-panel .locked-icon { width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(242, 63, 67, 0.15); color: var(--red); }
+.locked-panel .sub b { color: var(--header-primary); }
+.tag.locked { background: var(--yellow); color: #000; }
+.admin-row .c-act { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.icon-action { width: 32px; height: 32px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; color: var(--interactive-normal); background: var(--bg-secondary); }
+.icon-action:hover { color: var(--interactive-hover); background: var(--bg-mod-hover); }
+.alert-list { border-radius: 8px; background: var(--bg-secondary); overflow: hidden; }
+.alert-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--bg-mod-hover); }
+.alert-row:first-child { border-top: 0; }
+.alert-icon { flex: none; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(240, 178, 50, 0.15); color: var(--yellow); }
+.alert-body { flex: 1; min-width: 0; }
+.alert-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--header-primary); }
+.alert-message { margin: 6px 0; padding: 8px 10px; border-radius: 6px; background: var(--bg-tertiary); color: var(--text-normal); font-size: 14px; line-height: 20px; white-space: pre-wrap; word-break: break-word; }
+.alert-actions { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+@media (max-width: 760px) {
+  .alert-row { flex-wrap: wrap; }
+  .alert-actions { flex-direction: row; width: 100%; }
+}
+.admin-section + .stat-grid { margin-top: 32px; }

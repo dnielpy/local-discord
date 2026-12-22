@@ -8,6 +8,8 @@ import { userIn } from '../../store/selectors';
 import type { AdminUser } from '../../types';
 import { MobileMenuButton } from '../chat/ChatHeader';
 import { openConfirmBan } from '../modals/SimpleModals';
+import { AlertsPanel } from './AlertsPanel';
+import { openResetPassword } from './ResetPasswordModal';
 
 const FILTERS = [
   ['all', 'Todos'],
@@ -40,6 +42,7 @@ function AdminRow({ user }: { user: AdminUser }) {
             {user.displayName}
             {user.isAdmin && <span className="tag admin">ADMIN</span>}
             {user.banned && <span className="tag banned">BANEADO</span>}
+            {user.locked && <span className="tag locked">BLOQUEADO</span>}
           </div>
           <div className="u">
             {user.username} · desde {new Date(user.createdAt).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -77,6 +80,9 @@ function AdminRow({ user }: { user: AdminUser }) {
         <span title={`${user.files} archivos · ${fmtSize(user.mediaBytes)}`}>{fmtGB(user.mediaBytes)}</span>
       </div>
       <div className="c-act">
+        <button className="icon-action" data-tip="Restablecer contraseña" onClick={() => openResetPassword(user.id, user.displayName)}>
+          <Icon name="pencil" size={16} />
+        </button>
         {user.isAdmin ? null : user.banned ? (
           <button className="btn secondary small" onClick={() => unbanUser(user.id)}>
             Desbanear
@@ -94,7 +100,7 @@ function AdminRow({ user }: { user: AdminUser }) {
 function AdminBody() {
   const state = useApp();
   if (!state.admin) return <div className="admin-loading">Cargando…</div>;
-  const { totals, users, bans } = state.admin;
+  const { totals, users, bans, alerts } = state.admin;
   const q = state.adminQuery.toLowerCase();
   const filter = state.adminFilter;
   const list = users
@@ -116,6 +122,7 @@ function AdminBody() {
           <p>Se actualiza solo cada 15 segundos.</p>
         </div>
       </div>
+      {alerts.length > 0 && <AlertsPanel alerts={alerts} />}
       <div className="stat-grid">
         <Stat icon="people" label="Usuarios totales" value={totals.users.toLocaleString('es')} sub={`${totals.online} en línea ahora`} color="var(--brand)" />
         <Stat
@@ -155,6 +162,7 @@ function AdminBody() {
           {list.length ? list.map((u) => <AdminRow key={u.id} user={u} />) : <div className="admin-empty">No hay usuarios que coincidan.</div>}
         </div>
       </div>
+      {alerts.length === 0 && <AlertsPanel alerts={alerts} />}
       <div className="admin-section">
         <div className="admin-section-head">
           <h3>IP bloqueadas — {bans.length}</h3>
@@ -193,7 +201,7 @@ export function AdminView() {
           <h1>Administración</h1>
         </div>
         <div className="divider hide-mobile" />
-        <div className="topic hide-mobile">Usuarios, actividad y bloqueos de Charla</div>
+        <div className="topic hide-mobile">Usuarios, alertas y bloqueos</div>
         <div className="tools">
           <button className="tool" data-tip="Actualizar" data-tip-pos="bottom" onClick={() => loadAdmin()}>
             <Icon name="refresh" />

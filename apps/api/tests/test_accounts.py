@@ -1,0 +1,56 @@
+from tests.conftest import register
+
+
+async def _login(client, username, password):
+    client.cookies.clear()
+    return await client.post("/api/login", json={"username": username, "password": password})
+
+
+async def test_account_locks_after_five_failed_logins(client):
+    await register(client, "bob")
+    for remaining in (4, 3, 2, 1):
+        response = await _login(client, "bob", "wrong")
+        assert response.status_code == 401
+        assert f"Te quedan {remaining}" in response.json()["error"]
+    locked = await _login(client, "bob", "wrong")
+    assert locked.status_code == 423
+    assert locked.json()["locked"] is True
+    still_locked = await _login(client, "bob", "secret123")
+    assert still_locked.status_code == 423
+
+
+async def test_successful_login_resets_failures(client):
+    await register(client, "bob")
+    for _ in range(4):
+        await _login(client, "bob", "wrong")
+    assert (await _login(client, "bob", "secret123")).status_code == 200
+    assert (await _login(client, "bob", "wrong")).json()["error"].endswith("Te quedan 4 intentos.")
+
+
+async def test_unlock_request_reaches_admin_who_resets_password(client):
+    admin = await register(client, "admin")
+    await register(client, "bob")
+    for _ in range(5):
+        await _login(client, "bob", "wrong")
+    client.cookies.clear()
+    sent = await client.post("/api/unlock-request", json={"username": "bob", "message": "me equivoqué"})
+    assert sent.status_code == 200
+    overview = (await client.get("/api/admin/overview", cookies=admin)).json()
+    [alert] = overview["alerts"]
+    assert (alert["username"], alert["message"]) == ("bob", "me equivoqué")
+    assert next(user for user in overview["users"] if user["username"] == "bob")["locked"] is True
+    reset = await client.post(
+        f"/api/admin/users/{alert['userId']}/password", json={"password": "nueva123"}, cookies=admin
+    )
+    assert reset.status_code == 200
+    assert (await _login(client, "bob", "nueva123")).status_code == 200
+    client.cookies.clear()
+    assert (await client.get("/api/admin/overview", cookies=admin)).json()["alerts"] == []
+
+
+async def test_unlock_request_ignores_unlocked_accounts(client):
+    admin = await register(client, "admin")
+    await register(client, "bob")
+    client.cookies.clear()
+    await client.post("/api/unlock-request", json={"username": "bob", "message": "hola"})
+    assert (await client.get("/api/admin/overview", cookies=admin)).json()["alerts"] == []

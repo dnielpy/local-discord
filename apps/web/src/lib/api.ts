@@ -14,6 +14,10 @@ export class ApiError extends Error {
   get banned(): boolean {
     return this.data.banned === true;
   }
+
+  get locked(): boolean {
+    return this.data.locked === true;
+  }
 }
 
 type FailureHandler = (error: ApiError) => void;

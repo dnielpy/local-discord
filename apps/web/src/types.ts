@@ -96,6 +96,7 @@ export interface AdminUser extends User {
   registerIp: string | null;
   lastIp: string | null;
   banned: boolean;
+  locked: boolean;
   online: boolean;
   lastActive: number;
   messages: number;
@@ -116,6 +117,32 @@ export interface AdminOverview {
   };
   users: AdminUser[];
   bans: { ip: string; userId: number | null; createdAt: number }[];
+  alerts: AdminAlert[];
+}
+
+export interface AdminAlert {
+  id: number;
+  userId: number;
+  username: string;
+  displayName: string;
+  ip: string | null;
+  message: string;
+  createdAt: number;
+}
+
+export type DeployState = 'unavailable' | 'idle' | 'queued' | 'running' | 'success' | 'failed' | 'up_to_date';
+
+export interface DeployStatus {
+  available: boolean;
+  state: DeployState;
+  message: string;
+  commit: string;
+  commitSubject: string;
+  previousCommit: string;
+  startedAt: number | null;
+  finishedAt: number | null;
+  requestedBy: string;
+  log: string[];
 }
 
 export interface Inbox {

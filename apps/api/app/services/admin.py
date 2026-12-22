@@ -6,15 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.core.errors import BadRequest, Forbidden, NotFound
-from app.core.security import is_internal_ip
+from app.core.security import hash_password, is_internal_ip
 from app.models import User
+from app.repositories.alerts import AlertRepository
 from app.repositories.bans import BanRepository
 from app.repositories.channels import ChannelRepository
 from app.repositories.groups import GroupRepository
 from app.repositories.messages import AuthorStats, MessageRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.users import UserRepository
-from app.schemas.admin import AdminOverview, AdminTotals, AdminUserOut, BanOut
+from app.schemas.admin import AdminOverview, AdminTotals, AdminUserOut, AlertOut, BanOut
 from app.services.ports import RealtimeGateway
 from app.services.presenters import UserPresenter
 
@@ -33,6 +34,7 @@ class AdminService:
         self.channels = ChannelRepository(session)
         self.groups = GroupRepository(session)
         self.bans = BanRepository(session)
+        self.alerts = AlertRepository(session)
         self.presenter = presenter
         self.gateway = gateway
         self.upload_dir = upload_dir
@@ -46,10 +48,9 @@ class AdminService:
         stats = await self.messages.stats_by_author()
         bans = await self.bans.list_recent()
         banned_ips = {ban.ip for ban in bans}
-        users = [
-            self._admin_user(user, stats.get(user.id), online, banned_ips)
-            for user in await self.users.list_by_creation()
-        ]
+        accounts = await self.users.list_by_creation()
+        users = [self._admin_user(user, stats.get(user.id), online, banned_ips) for user in accounts]
+        by_id = {user.id: user for user in accounts}
         return AdminOverview(
             totals=AdminTotals(
                 users=len(users),
@@ -64,6 +65,19 @@ class AdminService:
             users=users,
             bans=[
                 BanOut(ip=ban.ip, user_id=ban.user_id, created_at=clock.to_millis(ban.created_at) or 0) for ban in bans
+            ],
+            alerts=[
+                AlertOut(
+                    id=alert.id,
+                    user_id=alert.user_id,
+                    username=by_id[alert.user_id].username,
+                    display_name=by_id[alert.user_id].display_name,
+                    ip=alert.ip,
+                    message=alert.message,
+                    created_at=clock.to_millis(alert.created_at) or 0,
+                )
+                for alert in await self.alerts.list_open()
+                if alert.user_id in by_id
             ],
         )
 
@@ -90,6 +104,25 @@ class AdminService:
         target.banned = False
         await self.bans.remove_for_user(target.id, [ip for ip in (target.register_ip, target.last_ip) if ip])
 
+    async def reset_password(self, target_id: int, password: str) -> None:
+        target = await self.users.get(target_id)
+        if target is None:
+            raise NotFound("No existe")
+        if len(password) < 6:
+            raise BadRequest("La contraseña debe tener al menos 6 caracteres.", field="password")
+        target.password_hash = hash_password(password)
+        target.failed_logins = 0
+        target.locked_at = None
+        await self.sessions.delete_for_user(target.id)
+        await self.alerts.resolve_for_user(target.id, clock.now())
+        await self.gateway.disconnect_user(target.id)
+
+    async def dismiss_alert(self, alert_id: int) -> None:
+        alert = await self.alerts.get(alert_id)
+        if alert is None:
+            raise NotFound("No existe")
+        alert.resolved_at = clock.now()
+
     async def remove_ip_ban(self, ip: str) -> None:
         await self.bans.remove(ip)
 
@@ -103,6 +136,7 @@ class AdminService:
             register_ip=user.register_ip,
             last_ip=user.last_ip,
             banned=user.banned or user.register_ip in banned_ips or user.last_ip in banned_ips,
+            locked=user.locked_at is not None,
             online=user.id in online,
             last_active=max(moments) or clock.to_millis(user.created_at) or 0,
             messages=stats.messages,
