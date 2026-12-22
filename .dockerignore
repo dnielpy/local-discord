@@ -5,3 +5,4 @@ data
 .turbo
 **/dist
 apps/api/.venv
+apps/mobile
