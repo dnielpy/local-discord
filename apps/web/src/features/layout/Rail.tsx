@@ -28,7 +28,7 @@ export function Rail() {
       <div className={`rail-item ${home ? 'active' : ''}`} data-tip="Mensajes directos" data-tip-pos="right" onClick={() => navigate({ kind: 'home' })}>
         <span className="rail-pill" />
         <div className="rail-icon">
-          <img src="/logo.svg" alt="" style={{ width: 30, height: 30, borderRadius: 0 }} />
+          <img src="/logo.svg" alt="" />
         </div>
       </div>
       {unreadDms.map((key) => {
