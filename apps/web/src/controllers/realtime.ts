@@ -147,6 +147,10 @@ export function handleEvent(event: Event) {
     case 'read':
       onReadReceipt(String(event.channel), Number(event.userId), Number(event.messageId));
       break;
+    case 'admin_alert':
+      toast('Un usuario bloqueado te escribió. Míralo en Administración.');
+      void loadAdmin(true);
+      break;
     case 'typing':
       onTyping(event.channel as string, event.userId as number);
       break;
