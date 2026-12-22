@@ -123,6 +123,7 @@ function CameraTest({ cameras, deviceId, onStarted }: { cameras: MediaDeviceInfo
   }, [stream]);
   const changeCamera = (value: string) => {
     updateSettings({ videoDevice: value });
+    void voice.switchCamera();
     if (streamRef.current) void start(value);
   };
   return (

@@ -4,6 +4,7 @@ import { toggleDeafen, toggleMute } from '../../controllers/calls';
 import { useVoice } from '../../hooks/useVoice';
 import { useApp } from '../../store/appStore';
 import { STATUS_LABEL } from '../../store/selectors';
+import { openInputDeviceMenu, openOutputDeviceMenu } from '../menus/DeviceMenu';
 import { openSettings, statusMenu } from '../menus/menus';
 
 export function UserPanel() {
@@ -20,12 +21,22 @@ export function UserPanel() {
           <div className="tag">{me.customStatus || status}</div>
         </div>
       </div>
-      <button className={`icon-btn ${muted ? 'on' : ''}`} data-tip={muted ? 'Activar micrófono' : 'Silenciar'} onClick={toggleMute}>
-        <Icon name={muted ? 'micOff' : 'mic'} />
-      </button>
-      <button className={`icon-btn ${voice.deafened ? 'on' : ''}`} data-tip={voice.deafened ? 'Activar sonido' : 'Ensordecer'} onClick={toggleDeafen}>
-        <Icon name={voice.deafened ? 'headphonesOff' : 'headphones'} />
-      </button>
+      <div className="split-btn">
+        <button className={`icon-btn ${muted ? 'on' : ''}`} data-tip={muted ? 'Activar micrófono' : 'Silenciar'} onClick={toggleMute}>
+          <Icon name={muted ? 'micOff' : 'mic'} />
+        </button>
+        <button className="caret" id="input-devices" data-tip="Micrófono y cámara" onClick={(e) => openInputDeviceMenu(e.currentTarget)}>
+          <Icon name="chevron" size={12} />
+        </button>
+      </div>
+      <div className="split-btn">
+        <button className={`icon-btn ${voice.deafened ? 'on' : ''}`} data-tip={voice.deafened ? 'Activar sonido' : 'Ensordecer'} onClick={toggleDeafen}>
+          <Icon name={voice.deafened ? 'headphonesOff' : 'headphones'} />
+        </button>
+        <button className="caret" id="output-devices" data-tip="Salida de audio" onClick={(e) => openOutputDeviceMenu(e.currentTarget)}>
+          <Icon name="chevron" size={12} />
+        </button>
+      </div>
       <button className="icon-btn" data-tip="Ajustes de usuario" onClick={() => openSettings()}>
         <Icon name="gear" />
       </button>

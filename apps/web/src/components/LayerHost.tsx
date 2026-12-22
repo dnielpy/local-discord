@@ -46,8 +46,13 @@ function Popout({ layer }: { layer: Extract<NonNullable<ReturnType<typeof useApp
   const mobile = useMobile();
   const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
-    if (mobile || !ref.current) return;
-    setCoords(position(layer.anchor, layer.placement, ref.current.offsetWidth, ref.current.offsetHeight));
+    const element = ref.current;
+    if (mobile || !element) return;
+    const place = () => setCoords(position(layer.anchor, layer.placement, element.offsetWidth, element.offsetHeight));
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [layer, mobile]);
   if (mobile) {
     return (

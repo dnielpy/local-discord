@@ -244,6 +244,16 @@ export class VoiceEngine {
   async flipCamera() {
     if (!this.videoOn) return;
     this.facing = this.facing === 'user' ? 'environment' : 'user';
+    if (!(await this.replaceCamera())) this.facing = this.facing === 'user' ? 'environment' : 'user';
+  }
+
+  async switchCamera() {
+    if (!this.videoOn) return;
+    this.facing = 'user';
+    await this.replaceCamera();
+  }
+
+  private async replaceCamera(): Promise<boolean> {
     try {
       const stream = await this.getCamera();
       const old = this.camStream;
@@ -255,9 +265,10 @@ export class VoiceEngine {
       if (this.videoCapture) this.videoCapture.video.srcObject = stream;
       old?.getTracks().forEach((t) => t.stop());
       this.emit();
+      return true;
     } catch {
-      this.facing = this.facing === 'user' ? 'environment' : 'user';
       this.host?.onError('No se pudo cambiar de cámara.');
+      return false;
     }
   }
 

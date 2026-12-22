@@ -1009,3 +1009,13 @@ textarea.input { height: auto; min-height: 80px; resize: none; line-height: 20px
   .deploy-actions { width: 100%; }
 }
 .settings-content .inner > :not(.profile-editor):not(h2):not(.save-bar) { max-width: 760px; }
+.device-menu { width: 280px; max-width: calc(100vw - 24px); max-height: calc(100vh - 90px); overflow-y: auto; }
+.device-menu .menu-heading { padding: 8px 8px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: var(--header-secondary); }
+.device-menu .menu-note { padding: 6px 8px; font-size: 13px; color: var(--text-muted); }
+.device-menu .device-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px; }
+.user-panel .split-btn { display: flex; align-items: center; border-radius: 4px; }
+.user-panel .split-btn:hover { background: var(--bg-mod-selected); }
+.user-panel .split-btn .icon-btn { width: 30px; }
+.user-panel .split-btn .icon-btn:hover { background: none; }
+.user-panel .split-btn .caret { width: 16px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--interactive-normal); border-radius: 0 4px 4px 0; }
+.user-panel .split-btn .caret:hover { color: var(--interactive-hover); background: var(--bg-mod-hover); }
