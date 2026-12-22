@@ -10,7 +10,7 @@ from app.api.container import build_container
 from app.api.routes import admin, auth, channels, groups, messages, realtime, uploads, users
 from app.core.config import Settings, get_settings
 from app.core.database import Database
-from app.core.errors import AppError
+from app.core.errors import AppError, BannedAccess
 from app.services.channels import ChannelService
 
 
@@ -43,6 +43,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         body = {"error": error.message}
         if error.field:
             body["field"] = error.field
+        if isinstance(error, BannedAccess):
+            body["banned"] = True
         return JSONResponse(body, status_code=error.status_code)
 
     @app.exception_handler(RequestValidationError)
