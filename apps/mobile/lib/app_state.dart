@@ -57,6 +57,9 @@ class AppState extends ChangeNotifier {
   final Map<String, List<VoiceMember>> voiceRooms = {};
   IncomingCall? ringing;
   int? outgoingTo;
+
+  /// True while [startCall] opens the microphone and camera: nobody has been rung yet, so being alone is expected.
+  bool _startingCall = false;
   Timer? _ringTimer;
   Timer? _outgoingTimer;
 
@@ -438,7 +441,14 @@ class AppState extends ChangeNotifier {
   /// Calls a user (direct key) or starts a group call; voice channels are joined without ringing anyone.
   Future<bool> startCall(String room, {bool video = false}) async {
     final wasEmpty = membersOf(room).isEmpty;
-    if (!await call.join(room, video: video)) return false;
+    _startingCall = true;
+    try {
+      if (!await call.join(room, video: video)) return false;
+    } finally {
+      _startingCall = false;
+    }
+    // The call may have ended while the camera was opening (hung up, kicked or disconnected): do not ring anyone.
+    if (call.room != room) return false;
     final parts = room.split(':');
     if (parts.first == 'g' && wasEmpty) {
       sendEvent({'type': 'ring', 'group': int.parse(parts[1]), 'video': video});
@@ -482,7 +492,7 @@ class AppState extends ChangeNotifier {
   /// A direct call ends when the other person leaves or never picks up.
   void _hangUpIfAlone() {
     final room = call.room;
-    if (room == null || !room.startsWith('d:') || outgoingTo != null) return;
+    if (room == null || !room.startsWith('d:') || outgoingTo != null || _startingCall) return;
     if (membersOf(room).every((m) => m.userId == me?.id) && call.peers.isEmpty) hangUp();
   }
 
