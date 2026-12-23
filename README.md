@@ -75,6 +75,15 @@ uv run --project apps/api python apps/mobile/tool/publish_release.py "Novedades 
 
 El script sube el número de build en `pubspec.yaml`, compila el APK universal firmado, lo sube y lo publica en el canal. Después haz commit del cambio de versión.
 
+Para publicar solo cada vez que alguien suba cambios de la app, deja abierto el vigilante en la máquina que tiene la clave:
+
+```powershell
+$env:CHARLA_USER = "usuario"; $env:CHARLA_PASSWORD = "contraseña"
+uv run --project apps/api python apps/mobile/tool/watch_releases.py          # --now publica ya, --interval 120 cambia la frecuencia
+```
+
+Cada minuto mira `origin/main`. Si hay commits nuevos los baja y, si tocan `apps/mobile`, pasa los tests, compila, publica en el canal y sube el commit del cambio de versión. Necesita el repo en `main` sin cambios sin commitear; si los hay, espera. Ctrl+C lo detiene.
+
 ### App para iPhone (Capacitor)
 
 Requisitos: un Mac con Xcode y un Apple ID añadido en *Xcode > Settings > Accounts* (sirve la cuenta gratuita). No hace falta el simulador de iOS.
