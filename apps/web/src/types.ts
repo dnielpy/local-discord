@@ -87,9 +87,10 @@ export type VoiceRooms = Record<string, VoiceMember[]>;
 export type View =
   | { kind: 'home' }
   | { kind: 'admin' }
+  | { kind: 'chats' }
   | { kind: 'channel'; id: number }
   | { kind: 'voice'; id: number }
-  | { kind: 'group'; id: number }
+  | { kind: 'group'; id: number; inServer?: boolean }
   | { kind: 'dm'; userId: number };
 
 export interface AdminUser extends User {

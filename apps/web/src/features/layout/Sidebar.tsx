@@ -37,7 +37,19 @@ function VoiceUser({ member }: { member: VoiceMember }) {
   );
 }
 
-function Category({ id, name, children }: { id: ChannelKind; name: string; children: (collapsed: boolean) => ReactNode }) {
+function Category({
+  id,
+  name,
+  children,
+  addTip = 'Crear canal',
+  onAdd,
+}: {
+  id: string;
+  name: string;
+  children: (collapsed: boolean) => ReactNode;
+  addTip?: string;
+  onAdd?: () => void;
+}) {
   const collapsed = useApp((s) => !!s.collapsed[id]);
   const toggle = () =>
     setState((s) => {
@@ -50,7 +62,7 @@ function Category({ id, name, children }: { id: ChannelKind; name: string; child
       <div className={`category ${collapsed ? 'collapsed' : ''}`} onClick={toggle}>
         <Icon name="chevron" size={12} className="chev" />
         <span className="name">{name}</span>
-        <button className="add" data-tip="Crear canal" onClick={stop(() => openCreateChannel(id))}>
+        <button className="add" data-tip={addTip} onClick={stop(() => (onAdd ? onAdd() : openCreateChannel(id as ChannelKind)))}>
           <Icon name="plus" size={18} />
         </button>
       </div>
@@ -115,6 +127,40 @@ function CallCategory({ kind, name, empty }: { kind: CallChannelKind; name: stri
   );
 }
 
+function GroupsCategory() {
+  const state = useApp();
+  const view = state.view;
+  const groups = Object.values(state.groups).sort((a, b) => groupNameIn(state, a).localeCompare(groupNameIn(state, b)));
+  return (
+    <Category id="groups" name="Grupos" addTip="Crear grupo" onAdd={() => openGroupPicker()}>
+      {(collapsed) => {
+        const rows = groups
+          .map((group) => {
+            const key = `g:${group.id}`;
+            const active = view.kind === 'group' && view.id === group.id;
+            const unread = (state.dmUnread[key] || 0) > 0;
+            if (collapsed && !active && !unread) return null;
+            return (
+              <div
+                key={group.id}
+                className={`channel group-channel ${active ? 'active' : ''} ${unread && !active ? 'unread' : ''}`}
+                data-id={group.id}
+                data-ctx="group"
+                onClick={() => navigate({ kind: 'group', id: group.id, inServer: true })}
+              >
+                <GroupAvatar group={group} size={20} />
+                <span className="label">{groupNameIn(state, group)}</span>
+                {unread && <span className="badge">{state.dmUnread[key]}</span>}
+              </div>
+            );
+          })
+          .filter(Boolean);
+        return rows.length ? rows : collapsed ? null : <div className="empty-cat">Aún no estás en ningún grupo.</div>;
+      }}
+    </Category>
+  );
+}
+
 function ChannelList() {
   const state = useApp();
   const view = state.view;
@@ -122,6 +168,7 @@ function ChannelList() {
   return (
     <>
       <div className="server-banner" />
+      <GroupsCategory />
       <Category id="text" name="Canales de texto">
         {(collapsed) => {
           const rows = text
@@ -223,6 +270,16 @@ function DmList() {
           <div className="name">Amigos</div>
         </div>
       </div>
+      {state.canReadAllChats && (
+        <div className={`dm-item friends ${kind === 'chats' ? 'active' : ''}`} onClick={() => navigate({ kind: 'chats' })}>
+          <span className="ficon">
+            <Icon name="eye" />
+          </span>
+          <div className="meta">
+            <div className="name">Todos los chats</div>
+          </div>
+        </div>
+      )}
       {state.me?.isAdmin && (
         <div className={`dm-item friends ${kind === 'admin' ? 'active' : ''}`} onClick={() => navigate({ kind: 'admin' })}>
           <span className="ficon">
@@ -252,7 +309,8 @@ function DmList() {
 
 export function Sidebar() {
   const kind = useApp((s) => s.view.kind);
-  const home = kind === 'home' || kind === 'dm' || kind === 'group' || kind === 'admin';
+  const groupInServer = useApp((s) => s.view.kind === 'group' && !!s.view.inServer);
+  const home = (kind === 'home' || kind === 'dm' || kind === 'group' || kind === 'admin' || kind === 'chats') && !groupInServer;
   return (
     <aside className="sidebar">
       <div id="sb-header">

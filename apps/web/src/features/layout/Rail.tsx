@@ -17,7 +17,8 @@ export function Rail() {
   const state = useApp();
   const me = state.me!;
   const kind = state.view.kind;
-  const home = kind === 'home' || kind === 'dm' || kind === 'group';
+  const groupInServer = state.view.kind === 'group' && !!state.view.inServer;
+  const home = (kind === 'home' || kind === 'dm' || kind === 'group' || kind === 'chats') && !groupInServer;
   const admin = kind === 'admin';
   const unreadDms = state.dmOrder.filter((k) => state.dmUnread[k]).slice(0, 5);
   const textChannels = state.channels.filter((c) => c.kind === 'text');

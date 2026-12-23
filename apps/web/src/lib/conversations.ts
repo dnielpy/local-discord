@@ -42,9 +42,11 @@ export function hashFor(view: View): string {
     case 'dm':
       return `#/d/${view.userId}`;
     case 'group':
-      return `#/g/${view.id}`;
+      return view.inServer ? `#/sg/${view.id}` : `#/g/${view.id}`;
     case 'admin':
       return '#/admin';
+    case 'chats':
+      return '#/chats';
     default:
       return '#/home';
   }

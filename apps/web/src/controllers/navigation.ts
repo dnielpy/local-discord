@@ -10,7 +10,8 @@ function viewFromHash(hash: string): View | null {
   const { me, groups, users } = getState();
   let m: RegExpMatchArray | null;
   if (hash === '#/admin' && me?.isAdmin) return { kind: 'admin' };
-  if ((m = hash.match(/^#\/g\/(\d+)/)) && groups[Number(m[1])]) return { kind: 'group', id: Number(m[1]) };
+  if (hash === '#/chats' && getState().canReadAllChats) return { kind: 'chats' };
+  if ((m = hash.match(/^#\/(s?)g\/(\d+)/)) && groups[Number(m[2])]) return { kind: 'group', id: Number(m[2]), inServer: m[1] === 's' };
   if ((m = hash.match(/^#\/c\/(\d+)/)) && channelById(Number(m[1]))?.kind === 'text') return { kind: 'channel', id: Number(m[1]) };
   if ((m = hash.match(/^#\/v\/(\d+)/)) && isCallChannel(channelById(Number(m[1]))?.kind)) return { kind: 'voice', id: Number(m[1]) };
   if ((m = hash.match(/^#\/d\/(\d+)/)) && users[Number(m[1])]) return { kind: 'dm', userId: Number(m[1]) };
