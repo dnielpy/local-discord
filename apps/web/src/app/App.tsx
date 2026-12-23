@@ -6,7 +6,8 @@ import { BannedScreen, LoadingScreen } from '../features/auth/StatusScreens';
 import { IncomingCall } from '../features/calls/IncomingCall';
 import { AppShell } from '../features/layout/AppShell';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
-import { RestartBanner } from '../features/layout/RestartBanner';
+import { RulesModal } from '../features/auth/RulesModal';
+import { RestartNotice } from '../features/layout/RestartNotice';
 import { useApp } from '../store/appStore';
 
 function ConnectionBanner() {
@@ -44,7 +45,8 @@ export function App() {
       {phase === 'app' && <AppShell />}
       <Toasts />
       <ConnectionBanner />
-      <RestartBanner />
+      <RulesModal />
+      <RestartNotice />
       {phase === 'app' && <SettingsScreen />}
       {phase === 'app' && <IncomingCall />}
       <LayerHost />
