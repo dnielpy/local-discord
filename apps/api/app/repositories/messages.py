@@ -119,6 +119,19 @@ class MessageRepository:
         )
         return {conv: ConversationActivity(conv, last_id, last_at) for conv, last_id, last_at in result.all()}
 
+    async def all_activity(self) -> list[tuple[ConversationActivity, int]]:
+        result = await self.session.execute(
+            select(Message.conversation, func.max(Message.id), func.max(Message.created_at), func.count())
+            .where(
+                or_(
+                    Message.conversation.like("c:%"), Message.conversation.like("d:%"), Message.conversation.like("g:%")
+                )
+            )
+            .group_by(Message.conversation)
+            .order_by(func.max(Message.id).desc())
+        )
+        return [(ConversationActivity(conv, last_id, last_at), total) for conv, last_id, last_at, total in result.all()]
+
     async def channel_last_ids(self) -> dict[str, int]:
         result = await self.session.execute(
             select(Message.conversation, func.max(Message.id))

@@ -63,6 +63,7 @@ export function updateTitle() {
   else if (view.kind === 'voice') place = `${channelById(view.id)?.name || ''} | Charla`;
   else if (view.kind === 'group') place = `${groupName(groups[view.id])} | Charla`;
   else if (view.kind === 'admin') place = 'Administración | Charla';
+  else if (view.kind === 'chats') place = 'Todos los chats | Charla';
   else place = 'Amigos | Charla';
   document.title = total ? `(${total}) ${place}` : place;
 }

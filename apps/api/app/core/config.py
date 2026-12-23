@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://localdiscord:localdiscord@localhost:5432/localdiscord"
     data_dir: Path = Path("data")
     admin_users: str = "admin"
+    owner_username: str = "admin"
     cookie_name: str = "charla_session"
     cookie_secure: bool = True
     trust_proxy_headers: bool = False

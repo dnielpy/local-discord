@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends
 
-from app.api.deps import AdminServiceDep, ClientIp, CurrentUser, DeployServiceDep, enforce_ip_ban
+from app.api.deps import AdminServiceDep, ClientIp, CurrentUser, DeployServiceDep, OversightServiceDep, enforce_ip_ban
 from app.schemas.admin import AdminOverview, OkResponse, PasswordResetIn
 from app.schemas.deploy import DeployStatus
+from app.schemas.messages import MessagePage
+from app.schemas.oversight import ChatList
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(enforce_ip_ban)])
 
@@ -50,3 +52,13 @@ async def deploy_status(service: DeployServiceDep):
 @router.post("/deploy", response_model=DeployStatus, response_model_by_alias=True)
 async def start_deploy(user: CurrentUser, service: DeployServiceDep):
     return await service.request(user)
+
+
+@router.get("/chats", response_model=ChatList, response_model_by_alias=True)
+async def list_chats(service: OversightServiceDep):
+    return await service.list_chats()
+
+
+@router.get("/chats/{conversation}/messages", response_model=MessagePage, response_model_by_alias=True)
+async def chat_messages(conversation: str, service: OversightServiceDep, before: int | None = None):
+    return await service.page(conversation, before)

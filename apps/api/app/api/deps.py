@@ -18,6 +18,7 @@ from app.services.channels import ChannelService
 from app.services.deploy import DeployService
 from app.services.groups import GroupService
 from app.services.messages import MessageService
+from app.services.oversight import ChatOversightService
 from app.services.users import UserService
 
 
@@ -119,6 +120,13 @@ def get_admin_service(uow: Uow, container: ContainerDep, user: CurrentUser) -> A
     return service
 
 
+def get_oversight_service(uow: Uow, container: ContainerDep, user: CurrentUser) -> ChatOversightService:
+    settings = container.settings
+    service = ChatOversightService(uow.session, settings.owner_username, settings.message_page_size)
+    service.require_owner(user)
+    return service
+
+
 def get_deploy_service(container: ContainerDep, user: CurrentUser) -> DeployService:
     if not container.users.is_admin(user):
         raise Forbidden("Solo para administradores.")
@@ -131,3 +139,4 @@ ChannelServiceDep = Annotated[ChannelService, Depends(get_channel_service)]
 GroupServiceDep = Annotated[GroupService, Depends(get_group_service)]
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]
 DeployServiceDep = Annotated[DeployService, Depends(get_deploy_service)]
+OversightServiceDep = Annotated[ChatOversightService, Depends(get_oversight_service)]

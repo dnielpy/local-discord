@@ -65,5 +65,11 @@ class GroupRepository:
         await self.session.delete(group)
         await self.session.flush()
 
+    async def by_ids(self, group_ids: Sequence[int]) -> Sequence[Group]:
+        if not group_ids:
+            return []
+        result = await self.session.execute(select(Group).where(Group.id.in_(group_ids)))
+        return result.scalars().all()
+
     async def count(self) -> int:
         return (await self.session.execute(select(func.count()).select_from(Group))).scalar_one()

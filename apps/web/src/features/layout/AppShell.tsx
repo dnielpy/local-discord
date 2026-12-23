@@ -3,6 +3,7 @@ import { setNav } from '../../controllers/ui';
 import { isMobile } from '../../lib/media';
 import { useApp } from '../../store/appStore';
 import { AdminView } from '../admin/AdminView';
+import { AllChatsView } from '../admin/AllChatsView';
 import { ChatHeader } from '../chat/ChatHeader';
 import { ChatView } from '../chat/ChatView';
 import { VoiceView } from '../calls/VoiceView';
@@ -16,6 +17,7 @@ function Main() {
   let content;
   if (view.kind === 'home') content = <HomeView />;
   else if (view.kind === 'admin') content = <AdminView />;
+  else if (view.kind === 'chats') content = <AllChatsView />;
   else if (view.kind === 'voice')
     content = (
       <>
