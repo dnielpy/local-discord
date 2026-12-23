@@ -152,7 +152,7 @@ class _UpdateBanner extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Nueva versión ${update.version} disponible',
+                        'Nueva versión ${update.label} disponible',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),

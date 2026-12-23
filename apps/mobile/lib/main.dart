@@ -32,12 +32,14 @@ class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<String>? _notices;
+  int _promptedBuild = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.state.addListener(_onState);
+    widget.state.updates.addListener(_onUpdate);
     _notices = widget.state.notices.stream.listen(
       (message) => _messenger.currentState?.showSnackBar(SnackBar(content: Text(message))),
     );
@@ -47,6 +49,7 @@ class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.state.removeListener(_onState);
+    widget.state.updates.removeListener(_onUpdate);
     _notices?.cancel();
     super.dispose();
   }
@@ -59,6 +62,36 @@ class _CharlaAppState extends State<CharlaApp> with WidgetsBindingObserver {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => IncomingCallScreen(state: widget.state, ring: ring),
+      ),
+    );
+  }
+
+  /// Asks once per new build whether to install it; the banner on the home screen stays as a reminder.
+  void _onUpdate() {
+    final updates = widget.state.updates;
+    final update = updates.available;
+    final context = _navigator.currentContext;
+    if (update == null || update.build <= _promptedBuild || context == null) return;
+    _promptedBuild = update.build;
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        icon: const Icon(Icons.system_update),
+        title: const Text('Nueva versión disponible'),
+        content: Text(
+          'Charla ${update.label} está lista (tienes ${updates.installedVersion}+${updates.installedBuild}). '
+          '¿Quieres instalarla ahora?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Más tarde')),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialog);
+              updates.install();
+            },
+            child: const Text('Actualizar'),
+          ),
+        ],
       ),
     );
   }

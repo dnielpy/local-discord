@@ -21,6 +21,9 @@ class AppUpdate {
   final int build;
   final Attachment attachment;
 
+  /// Builds can share a version name, so the build number is shown too.
+  String get label => '$version+$build';
+
   static AppUpdate? fromMessage(Message message) {
     final attachment = message.attachment;
     final match = attachment == null ? null : _apkName.firstMatch(attachment.name);
