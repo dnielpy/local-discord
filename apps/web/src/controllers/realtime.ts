@@ -26,6 +26,8 @@ async function onHello(event: Event) {
   for (const [room, members] of Object.entries(voiceRooms)) if (members.length) callStartedAt[room] = startedAt(members);
   setState({
     restartAt: (event.restartAt as number | null | undefined) ?? null,
+    showRules: event.rulesAccepted === false,
+    canReadAllChats: event.canReadAllChats === true,
     me: event.me as User,
     users: Object.fromEntries((event.users as User[]).map((u) => [u.id, u])),
     channels: event.channels as Channel[],

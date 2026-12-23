@@ -3,6 +3,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import clock
 from app.core.errors import BadRequest
 from app.core.security import hash_password, verify_password
 from app.models import User, UserStatus
@@ -30,6 +31,10 @@ class UserService:
 
     async def list_public(self) -> list[UserOut]:
         return [self.presenter.present(user) for user in await self.users.list_by_display_name()]
+
+    async def accept_rules(self, user: User) -> None:
+        if user.rules_accepted_at is None:
+            user.rules_accepted_at = clock.now()
 
     async def update_profile(self, user: User, patch: ProfilePatch) -> UserOut:
         provided = patch.model_fields_set

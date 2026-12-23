@@ -53,6 +53,8 @@ async def _hello(container: Container, user_id: int, restart_notice: dict | None
         "voice": await container.hub.voice_snapshot(user_id),
         "iceServers": ice_servers(settings, user_id),
         "restartAt": restart_notice["restartAt"] if restart_notice else None,
+        "rulesAccepted": bool(me and me.rules_accepted_at),
+        "canReadAllChats": bool(me and me.username.lower() == settings.owner_username.lower()),
     }
 
 

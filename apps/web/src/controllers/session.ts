@@ -12,7 +12,7 @@ import { toast } from './ui';
 let retry = 0;
 
 export function wireServices() {
-  api.configure({ onUnauthorized: () => showAuth('login'), onBanned: () => showBanned() });
+  api.configure({ onUnauthorized: () => showAuth(firstAuthMode()), onBanned: () => showBanned() });
   sounds.enabled = getState().settings.sounds;
   voice.connect(
     {
@@ -28,6 +28,26 @@ export function wireServices() {
     },
   );
 }
+
+const HAS_ACCOUNT_KEY = 'ld-has-account';
+
+function rememberAccount() {
+  try {
+    localStorage.setItem(HAS_ACCOUNT_KEY, '1');
+  } catch {
+    return;
+  }
+}
+
+function knownDevice() {
+  try {
+    return localStorage.getItem(HAS_ACCOUNT_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export const firstAuthMode = (): 'login' | 'register' => (knownDevice() ? 'login' : 'register');
 
 export function showAuth(mode: 'login' | 'register') {
   socket.disconnect();
@@ -48,7 +68,7 @@ export async function start() {
     setState({ me: user });
   } catch (err) {
     if (err instanceof ApiError && err.banned) return;
-    if (err instanceof ApiError && err.status === 401) return showAuth('login');
+    if (err instanceof ApiError && err.status === 401) return showAuth(firstAuthMode());
     setTimeout(start, 2000);
     return;
   }
@@ -90,6 +110,7 @@ function connect() {
 
 export async function submitAuth(mode: 'login' | 'register', body: Record<string, string>) {
   await api.post(mode === 'login' ? '/api/login' : '/api/register', body, { allow401: true });
+  rememberAccount();
   await start();
 }
 

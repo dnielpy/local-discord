@@ -31,6 +31,7 @@ class User(Base):
     banned: Mapped[bool] = mapped_column(Boolean, default=False)
     failed_logins: Mapped[int] = mapped_column(default=0)
     locked_at: Mapped[datetime | None]
+    rules_accepted_at: Mapped[datetime | None]
     created_at: Mapped[datetime]
     last_seen: Mapped[datetime | None]
     last_active: Mapped[datetime | None]
